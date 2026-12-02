@@ -28,7 +28,7 @@ async function sendSol(funder: Keypair, to: PublicKey, lamports: number): Promis
 
 async function main() {
   const baseUrl = (process.env.TINSEL_BASE_URL ?? 'https://tinsel.onrender.com').replace(/\/$/, '')
-  const usdPerGift = Number(process.env.JUDGE_GIFT_USD ?? 2)
+  const usdPerGift = Number(process.env.JUDGE_GIFT_USD ?? 1)
   const assumedSolPrice = Number(process.env.ASSUMED_SOL_PRICE_USD ?? 140)
   const giftValueLamports = Math.ceil((usdPerGift / assumedSolPrice) * 1e9)
   const fundingLamports = giftValueLamports + ESTIMATED_GIFT_SOL_LAMPORTS + 150_000
