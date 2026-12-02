@@ -1,5 +1,7 @@
 # Tinsel
 
+**Made for people new to crypto.**
+
 Send a small gift of crypto, a tokenized stock, or tokenized gold as a link. The receiver opens the link, taps to unwrap it, learns what they received in plain English, sees how its value moved since it was sent, and claims it on Solana mainnet.
 
 Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps track.
@@ -14,7 +16,7 @@ What to click:
 1. Open the sample gift link above.
 2. Tap the card to unwrap the pretend $5 Apple stock gift.
 3. Read the “You received” card and the real CoinGecko price-history chart.
-4. Click “See what claiming does”; it explains the real claim flow without touching a wallet, keys, funds, or the blockchain.
+4. Click “See what claiming does”; it shows the Google/email receiver flow without touching a wallet, keys, funds, or the blockchain.
 
 To test a real send after the demo:
 
@@ -22,8 +24,9 @@ To test a real send after the demo:
 2. Pick $1–$50 and choose USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG.
 3. Approve the USDC funding transaction. Tinsel uses Jupiter behind the scenes to swap into the chosen asset when needed.
 4. Copy the generated link and open it in a fresh browser/profile.
-5. Tap the card to unwrap it, choose a country for stock/gold, then claim to a wallet or pasted Solana address.
-6. Open the Solscan transaction link shown after the claim.
+5. Tap the card to unwrap it, choose a country for stock/gold, then claim with Google or an email code. Tinsel creates a Solana embedded wallet through Privy and covers the network costs. “I already have a wallet” remains available for Phantom, Solflare, or a pasted address.
+6. Open `/me` with the same Google/email sign-in to see received gifts, current values, and movement since receipt.
+7. Optional: use “Move to Phantom” to export the embedded wallet key into Phantom.
 
 ## What Tinsel does
 
@@ -35,7 +38,7 @@ Tinsel makes a first crypto gift feel like opening a normal holiday card:
 - live prices and a “since this gift was sent” chart;
 - tokenized stocks and gold with a country eligibility check;
 - automatic USDC fallback when the receiver is in a blocked country;
-- a one-minute wallet guide for first-time receivers;
+- receiver sign-in with Google or email and automatic Solana embedded wallets through Privy;
 - a sender reclaim path after seven days.
 
 ## How CoinGecko API is used
@@ -60,14 +63,16 @@ The server reads `COINGECKO_API_KEY` from environment variables and sends it in 
 
 Tinsel is a real Solana mainnet app:
 
-- **Wallet connection and signing** use the Solana wallet adapter with Wallet Standard wallets such as Phantom and Solflare.
+- **Sender wallet connection and signing** use the Solana wallet adapter with Wallet Standard wallets such as Phantom and Solflare.
+- **Receiver embedded wallets** are created by Privy after Google or email sign-in with `createOnLogin: users-without-wallets`. Receivers do not need a wallet app, SOL, or crypto before claiming.
+- **Claim metadata** is written in a Solana memo instruction (public, non-secret gift details only) so `/me` can find gifts received by the embedded wallet and show asset, note, sender, value now, and movement since received.
 - **USDC payment** — the sender signs a mainnet transaction that funds a new one-gift account with USDC and enough SOL for network fees/rent.
 - **Jupiter swap** — for non-USDC gifts, Tinsel uses Jupiter Swap API v1 to swap the gifted USDC into the chosen asset. The temporary gift key signs the swap locally in the browser.
 - **SPL and Token-2022 transfers** — USDC, BONK, and JUP use the SPL Token program; xStocks and Solana PAXG use Token-2022. Claims create the receiver’s associated token account when needed and sweep the full token balance.
 - **SOL gifts** — SOL is priced and swapped through wrapped SOL, with Jupiter’s SOL wrapping/unwrapping support.
 - **Receiver pays nothing** — the gift keypair is the fee payer and funds the receiver token account rent.
 - **Secret stays client-side** — each gift has its own new keypair. The secret key is encoded only in the URL fragment after `#`. Fragments are not sent in normal HTTP requests, so the Tinsel server never receives or stores the key.
-- **Claiming** — the browser uses the fragment key locally to sign a sweep transaction to the receiver’s wallet or pasted address.
+- **Claiming** — the browser uses the fragment key locally to sign a sweep transaction to the receiver’s Privy embedded wallet, connected wallet, or pasted address.
 - **Reclaiming** — the sender can open the complete link with the sender wallet connected and reclaim an unclaimed gift after seven days.
 - **Blink** — `/actions.json` maps `/g/*` gift pages to `/api/actions/gift/*`. The Action returns unwrap metadata and a safe deep link. It deliberately does not ask the server to sign a claim transaction, because the gift key must remain only in the receiver’s URL fragment.
 
@@ -120,7 +125,7 @@ npm run dev
 
 The Vite client runs on port 5173 and proxies `/api` to the Express server on port 8787.
 
-`npm install`, `npm test`, and `npm run build` work on a fresh clone without secrets. `COINGECKO_API_KEY` is required for real production market data.
+`npm install`, `npm test`, and `npm run build` work on a fresh clone without secrets. `COINGECKO_API_KEY` is required for real production market data; `VITE_PRIVY_APP_ID` enables receiver sign-in/embedded wallets but is client-safe rather than secret.
 
 ## Environment variables
 
@@ -134,7 +139,7 @@ See `.env.example`. Never commit real API keys, wallet keys, or secret key mater
 - start: `npm start`
 - health check: `/api/health`
 
-Set `COINGECKO_API_KEY` in the Render dashboard. This deployment uses `COINGECKO_API_BASE=https://pro-api.coingecko.com/api/v3` for an Analyst/Pro key; the server can also retry Pro keys automatically if the demo base is configured.
+Set `COINGECKO_API_KEY` and `VITE_PRIVY_APP_ID` in the Render dashboard. In the Privy dashboard, enable Google and email login plus Solana embedded wallets, then add the Render site URL (and `http://localhost:8787` for local testing) to the allowed origins. This deployment uses `COINGECKO_API_BASE=https://pro-api.coingecko.com/api/v3` for an Analyst/Pro key; the server can also retry Pro keys automatically if the demo base is configured.
 
 ## Tests
 
@@ -155,10 +160,10 @@ The test suite covers:
 
 ## Screenshots
 
-![Mobile home page with sample gift button](docs/screenshots/home-phone.jpg)
-![Mobile send form with asset logos and sparkline](docs/screenshots/send-form-phone.jpg)
-![Phone-sized sample gift unwrap card](docs/screenshots/demo-wrap-phone.jpg)
+![Mobile home page and send form](docs/screenshots/home-phone.jpg)
 ![Opened sample gift with real CoinGecko chart](docs/screenshots/demo-open-phone.jpg)
+![Phone-sized receiver claim screen](docs/screenshots/claim-phone.jpg)
+![My gifts sign-in on a phone](docs/screenshots/my-gifts-phone.jpg)
 
 ## Security notes
 
@@ -173,5 +178,5 @@ The test suite covers:
 
 - The Blink intentionally deep-links to secure unwrapping rather than asking the server to sign claims; putting the key server-side would break the security model.
 - Country eligibility is self-confirmed by the receiver.
-- Group gifts and thank-you replies are deliberately left for v2.
+- Group gifts and thank-you replies are deliberately left for a later version.
 - Jupiter routing depends on live mainnet liquidity for the selected asset.

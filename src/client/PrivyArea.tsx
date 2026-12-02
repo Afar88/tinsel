@@ -1,0 +1,189 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useLogin, usePrivy } from '@privy-io/react-auth'
+import { useCreateWallet, useExportWallet, useWallets } from '@privy-io/react-auth/solana'
+import { useConnection } from '@solana/wallet-adapter-react'
+import { PublicKey } from '@solana/web3.js'
+import bs58 from 'bs58'
+import { ASSETS, getAsset } from '../shared/assets'
+import type { AssetInfo, PricePoint } from '../shared/market.js'
+import { formatTokenAmount, formatUsd } from '../shared/format'
+import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
+import type { StoredGift } from './privyStorage'
+
+function usesInAppBrowser() {
+  const ua = navigator.userAgent.toLowerCase()
+  return ua.includes('whatsapp') || ua.includes('twitter') || ua.includes('x_') || ua.includes('instagram')
+}
+
+function embeddedWallet(wallets: ReturnType<typeof useWallets>['wallets']) {
+  return wallets.find((wallet) => (wallet.standardWallet as { isPrivyWallet?: boolean }).isPrivyWallet) ?? null
+}
+
+export function PrivyClaimControls({ onAddress }: { onAddress: (address: string) => void }) {
+  const { ready, authenticated } = usePrivy()
+  const { login } = useLogin()
+  const { ready: walletsReady, wallets } = useWallets()
+  const { createWallet } = useCreateWallet()
+  const [creating, setCreating] = useState(false)
+  const inApp = useMemo(usesInAppBrowser, [])
+  const embedded = embeddedWallet(wallets)
+
+  useEffect(() => {
+    if (embedded?.address) onAddress(embedded.address)
+  }, [embedded?.address, onAddress])
+
+  useEffect(() => {
+    if (!authenticated || !walletsReady || embedded || creating) return
+    setCreating(true)
+    createWallet().catch(() => {}).finally(() => setCreating(false))
+  }, [authenticated, walletsReady, embedded, creating, createWallet])
+
+  if (!ready) return <p className="plain-english">Loading secure sign-in…</p>
+
+  if (!authenticated) {
+    const google = <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['google'] })}>Claim with Google</button>
+    const email = <button type="button" className={inApp ? 'primary-action' : 'secondary-action'} onClick={() => login({ loginMethods: ['email'] })}>{inApp ? 'Claim with email code' : 'Use my email instead'}</button>
+    return (
+      <div className="privy-claim-box">
+        <p className="plain-english"><strong>No wallet needed.</strong> Sign in and Tinsel will safely create one for this gift.</p>
+        {inApp ? <>{email}{google}</> : <>{google}{email}</>}
+        {inApp && <p className="small-print">Google sign-in often fails inside WhatsApp and X browsers, so email is recommended here.</p>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="privy-claim-box">
+      {embedded ? <p className="ok-note">Signed in. Your new Tinsel wallet is ready: {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p> : <p className="plain-english">Creating your wallet…</p>}
+    </div>
+  )
+}
+
+function ReceivedGiftRow({ gift, price, change }: { gift: StoredGift; price?: number; change?: number }) {
+  const asset = getAsset(gift.asset)
+  const [info, setInfo] = useState<AssetInfo | null>(null)
+  useEffect(() => { fetchAssetInfo(asset.mint).then(setInfo).catch(() => {}) }, [asset.mint])
+  const nowValue = price ? gift.tokenAmount * price : null
+  return (
+    <article className="my-gift-card">
+      {info?.imageUrl && <img src={info.imageUrl} alt="" className="asset-logo" />}
+      <div>
+        <strong>{formatTokenAmount(gift.tokenAmount)} {asset.symbol}</strong>
+        <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}% since received`}</span>
+        <small>From {gift.sender ? `${gift.sender.slice(0, 4)}…${gift.sender.slice(-4)}` : 'a friend'} · {gift.note || 'No note'}</small>
+      </div>
+    </article>
+  )
+}
+
+function ReceivedGiftWithMarket({ gift }: { gift: StoredGift }) {
+  const asset = getAsset(gift.asset)
+  const [price, setPrice] = useState<number>()
+  const [change, setChange] = useState<number>()
+  useEffect(() => {
+    let active = true
+    Promise.all([fetchPrices([asset.mint]), fetchHistory(asset.mint, gift.sentAt)]).then(([prices, points]) => {
+      if (!active) return
+      const current = prices.find((item) => item.mint === asset.mint)?.priceUsd
+      const first = points.find((point: PricePoint) => point.price > 0)?.price
+      setPrice(current ?? undefined)
+      if (current && first) setChange(((current - first) / first) * 100)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [asset.mint, gift.sentAt])
+  return <ReceivedGiftRow gift={gift} price={price} change={change} />
+}
+
+const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
+
+async function loadOnchainGifts(connection: ReturnType<typeof useConnection>['connection'], address: string): Promise<StoredGift[]> {
+  try {
+    const owner = new PublicKey(address)
+    const signatures = await connection.getSignaturesForAddress(owner, { limit: 25 })
+    const transactions = await Promise.all(signatures.map((item) => connection.getParsedTransaction(item.signature, { maxSupportedTransactionVersion: 0 }).catch(() => null)))
+    const gifts: StoredGift[] = []
+    for (const transaction of transactions) {
+      if (!transaction) continue
+      const instructions = [
+        ...transaction.transaction.message.instructions,
+        ...(transaction.meta?.innerInstructions ?? []).flatMap((inner) => inner.instructions),
+      ]
+      for (const instruction of instructions) {
+        const maybe = instruction as { programId?: PublicKey | string; data?: string }
+        if (String(maybe.programId ?? '') !== MEMO_PROGRAM || !maybe.data) continue
+        try {
+          const parsed = JSON.parse(new TextDecoder().decode(bs58.decode(maybe.data))) as StoredGift & { tinsel?: number }
+          if (parsed.tinsel === 1 && parsed.asset) gifts.push({ asset: parsed.asset, tokenAmount: Number(parsed.tokenAmount), usd: Number(parsed.usd), sentAt: Number(parsed.sentAt), sender: parsed.sender, note: parsed.note })
+        } catch {}
+      }
+    }
+    return gifts
+  } catch {
+    return []
+  }
+}
+
+export function MyGiftsPrivyPage() {
+  const { connection } = useConnection()
+  const { ready, authenticated } = usePrivy()
+  const { login } = useLogin()
+  const { wallets } = useWallets()
+  const { exportWallet } = useExportWallet()
+  const inApp = useMemo(usesInAppBrowser, [])
+  const embedded = embeddedWallet(wallets)
+  const [gifts, setGifts] = useState<StoredGift[]>([])
+
+  useEffect(() => {
+    if (!embedded?.address) return
+    let local: StoredGift[] = []
+    try { local = JSON.parse(localStorage.getItem(`tinsel-received:${embedded.address}`) ?? '[]') } catch {}
+    setGifts(local)
+    loadOnchainGifts(connection, embedded.address).then((onchain) => {
+      const merged = [...onchain, ...local]
+      const seen = new Set<string>()
+      setGifts(merged.filter((gift) => {
+        const key = `${gift.asset}:${gift.sentAt}:${gift.usd}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      }))
+    })
+  }, [connection, embedded?.address])
+
+  if (!ready) return <main className="page-shell narrow"><p>Loading secure sign-in…</p></main>
+  if (!authenticated) {
+    return (
+      <main className="page-shell narrow">
+        <p className="eyebrow">My gifts</p>
+        <h1>Sign in to see your gifts</h1>
+        <p className="plain-english">Use the same Google or email sign-in you used when claiming.</p>
+        {inApp ? <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['email'] })}>Sign in with email code</button> : <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['google'] })}>Sign in with Google</button>}
+        <button type="button" className="secondary-action" onClick={() => login({ loginMethods: ['email'] })}>Use my email instead</button>
+      </main>
+    )
+  }
+
+  return (
+    <main className="page-shell narrow">
+      <p className="eyebrow">My gifts</p>
+      <h1>Your received gifts</h1>
+      {!embedded && <p className="plain-english">Creating your wallet…</p>}
+      {embedded && (
+        <>
+          <p className="plain-english">Wallet {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p>
+          {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} />)}
+          <p className="attribution">Data by CoinGecko API</p>
+          <div className="export-box">
+            <strong>Move to Phantom</strong>
+            <p>This shows your private key. Never share it. Only paste it into Phantom. <a href="https://help.phantom.com/articles/import-your-privy-fomo-pump-fun-wallet-into-phantom-41408635409683" target="_blank" rel="noreferrer">Phantom’s import guide</a></p>
+            <button type="button" className="secondary-action" onClick={() => exportWallet({ address: embedded.address })}>Move to Phantom</button>
+          </div>
+        </>
+      )}
+    </main>
+  )
+}
+
+export function hasConfiguredAssets() {
+  return ASSETS.length > 0
+}

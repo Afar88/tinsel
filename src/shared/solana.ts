@@ -15,7 +15,7 @@ import {
   SystemProgram,
   TransactionMessage,
   VersionedTransaction,
-  type TransactionInstruction,
+  TransactionInstruction,
 } from '@solana/web3.js'
 import bs58 from 'bs58'
 import type { GiftAsset } from './assets.js'
@@ -194,6 +194,8 @@ export async function getTokenHolding(connection: Connection, owner: PublicKey, 
   return { ata, amount: BigInt(parsed.value.amount), accountLamports: account.lamports, exists: true }
 }
 
+const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
+
 export interface SweepBuildResult {
   transaction: VersionedTransaction
   sweptTokenAmount: bigint
@@ -205,6 +207,7 @@ export async function buildSweepTransaction(
   gift: Keypair,
   receiver: PublicKey,
   assetSymbol: string,
+  metadataMemo?: string,
 ): Promise<SweepBuildResult> {
   const asset = assetBySymbol.get(assetSymbol)
   if (!asset) throw new Error(`Unsupported asset: ${assetSymbol}`)
@@ -230,6 +233,10 @@ export async function buildSweepTransaction(
     instructions.push(createCloseAccountInstruction(source.ata, gift.publicKey, gift.publicKey, [], programId))
   }
 
+  if (metadataMemo) {
+    instructions.push(new TransactionInstruction({ keys: [], programId: MEMO_PROGRAM_ID, data: new TextEncoder().encode(metadataMemo) as Buffer }))
+  }
+
   instructions.push(SystemProgram.transfer({ fromPubkey: gift.publicKey, toPubkey: receiver, lamports: 1 }))
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
   const draftMessage = new TransactionMessage({ payerKey: gift.publicKey, recentBlockhash: blockhash, instructions }).compileToV0Message()
@@ -250,8 +257,9 @@ export async function sweepGift(
   gift: Keypair,
   receiver: PublicKey,
   assetSymbol: string,
+  metadataMemo?: string,
 ): Promise<{ signature: string; sweptTokenAmount: bigint; sweptSolLamports: number }> {
-  const built = await buildSweepTransaction(connection, gift, receiver, assetSymbol)
+  const built = await buildSweepTransaction(connection, gift, receiver, assetSymbol, metadataMemo)
   const signature = await connection.sendRawTransaction(built.transaction.serialize(), { skipPreflight: false, maxRetries: 3 })
   await connection.confirmTransaction(signature, 'confirmed')
   return { signature, ...built }

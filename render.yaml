@@ -11,6 +11,8 @@ services:
         value: production
       - key: COINGECKO_API_KEY
         sync: false
+      - key: VITE_PRIVY_APP_ID
+        sync: false
       - key: COINGECKO_API_BASE
         value: https://pro-api.coingecko.com/api/v3
       - key: VITE_SOLANA_RPC_URL
