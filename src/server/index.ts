@@ -95,25 +95,30 @@ app.post('/api/actions/gift/:payload', (_request, response) => {
 
 app.use(express.static(clientDist, { maxAge: '1h', index: false }))
 
+function renderIndex(origin: string): string {
+  return fs.readFileSync(path.join(clientDist, 'index.html'), 'utf8')
+    .replace('content="/tinsel-card.svg"', `content="${origin}/tinsel-card.svg"`)
+}
+
 app.get('*', (request, response, next) => {
-  const indexPath = path.join(clientDist, 'index.html')
   if (request.path.startsWith('/api/')) {
     next()
     return
   }
+  const origin = `${request.protocol}://${request.get('host')}`
+  const html = renderIndex(origin)
   const giftMatch = request.path.match(/^\/g\/([A-Za-z0-9_-]+)\/?$/)
   if (!giftMatch) {
-    response.sendFile(indexPath)
+    response.type('html').send(html)
     return
   }
   try {
     const payload = decodePayload(giftMatch[1])
-    const html = fs.readFileSync(indexPath, 'utf8')
-      .replace('Tinsel — crypto gifts anyone can unwrap', `You received a $${payload.usd} ${payload.asset} gift — Tinsel`)
-      .replaceAll('Send a small gift of crypto, tokenized stock, or tokenized gold as a link on Solana.', `Tap to unwrap a $${payload.usd} ${payload.asset} gift on Solana.`)
-    response.type('html').send(html)
+    response.type('html').send(html
+      .replaceAll('Tinsel — crypto gifts anyone can unwrap', `You received a $${payload.usd} ${payload.asset} gift — Tinsel`)
+      .replaceAll('Send a small gift of crypto, tokenized stock, or tokenized gold as a link on Solana.', `Tap to unwrap a $${payload.usd} ${payload.asset} gift on Solana.`))
   } catch {
-    response.sendFile(indexPath)
+    response.type('html').send(html)
   }
 })
 
