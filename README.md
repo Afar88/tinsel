@@ -6,7 +6,7 @@ Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps tra
 
 ## How to test in 2 minutes
 
-Live site: **deployment link is added here once the first production deploy is live**
+Live site: https://tinsel.onrender.com
 
 Judge test gifts (mainnet, pre-funded; each link works like cash, so please claim only once):
 
