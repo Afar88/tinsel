@@ -102,7 +102,10 @@ async function withBalanceRpc<T>(connection: Connection, read: (rpc: Connection)
   for (const endpoint of endpoints) {
     try {
       const rpc = endpoint === connection.rpcEndpoint ? connection : new Connection(endpoint, 'confirmed')
-      return await read(rpc)
+      return await Promise.race([
+        read(rpc),
+        new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error('Balance service timed out')), 6000)),
+      ])
     } catch (error) {
       lastError = error
     }
