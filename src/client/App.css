@@ -53,7 +53,7 @@
 
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  grid-template-columns: minmax(0, 780px);
   gap: 40px;
   align-items: center;
   padding: 54px 0 38px;
@@ -380,9 +380,20 @@ textarea { min-height: 108px; resize: vertical; }
 .not-found-panel { max-width: 780px; margin: 60px auto; }
 .not-found-panel h1 { font-size: clamp(2.2rem, 7vw, 4.4rem); }
 
+.tinsel-wallet-help-box {
+  display: grid;
+  gap: 8px;
+  margin: 4px 18px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 14px 4px 2px;
+  color: #cbd9cf;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  text-align: center;
+}
 .tinsel-wallet-help-link {
   display: inline-flex;
-  margin: 12px 18px 16px;
+  justify-content: center;
   color: #9ee8bf !important;
   font-size: 0.86rem;
   font-weight: 800;
@@ -407,6 +418,31 @@ textarea { min-height: 108px; resize: vertical; }
 .form-error { color: #ff9bad; font-weight: 700; line-height: 1.4; }
 .ok-note { color: #91e8b7; line-height: 1.45; }
 .fallback-note { color: #ffd166; line-height: 1.45; }
+
+.amount-note { margin: -12px 0 14px; font-size: 0.86rem; }
+
+.form-preview-wrap {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+.form-preview-wrap h3 {
+  margin: 0;
+  color: #cbd9cf;
+  font-size: 0.92rem;
+}
+.form-preview {
+  min-height: 290px;
+  border-radius: 24px;
+  transform: none;
+}
+.form-preview .preview-inner {
+  min-height: 290px;
+  padding: 24px;
+}
+.form-preview .preview-inner strong {
+  font-size: clamp(1.65rem, 5vw, 2.45rem);
+}
 
 .attribution {
   display: inline-flex;
@@ -622,6 +658,7 @@ textarea { min-height: 108px; resize: vertical; }
   .sparkline { max-width: 150px; }
   .preview-card { min-height: 310px; border-radius: 26px; }
   .preview-inner { min-height: 310px; padding: 24px; }
+  .form-preview, .form-preview .preview-inner { min-height: 260px; }
   .gift-card-large { min-height: 390px; border-radius: 28px; padding: 24px; }
   .gift-summary h1 { font-size: clamp(2rem, 12vw, 3rem); }
   .asset-title-row { gap: 10px; }

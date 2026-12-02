@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
-import { WalletMultiButton } from '@solana/wallet-adapter-react-ui'
+import { BaseWalletMultiButton } from '@solana/wallet-adapter-react-ui'
 import { Keypair, PublicKey } from '@solana/web3.js'
 import { ASSETS, USDC_MINT, getAsset, requiresCountryCheck } from '../shared/assets.js'
 import { buildClaimPlan, validateSendAmount } from '../shared/claim'
 import { canReclaim, reclaimAvailableAt } from '../shared/compliance'
-import { clampGiftAmount, formatTokenAmount, formatUsd } from '../shared/format.js'
+import { clampGiftAmount, estimateTokenAmount, formatTokenAmount, formatUsd } from '../shared/format.js'
 import { makeGiftUrl, parseGiftPath, parseSecretFragment, type GiftPublicPayload } from '../shared/gift.js'
 import type { AssetInfo, PricePoint, PriceQuote } from '../shared/market.js'
 import {
@@ -40,6 +40,20 @@ const COUNTRIES = [
 
 const money = formatUsd
 const tokenAmountText = formatTokenAmount
+
+const WALLET_BUTTON_LABELS = {
+  'change-wallet': 'Change wallet',
+  connecting: 'Connecting…',
+  'copy-address': 'Copy address',
+  copied: 'Copied',
+  disconnect: 'Disconnect',
+  'has-wallet': 'Connect wallet',
+  'no-wallet': 'Connect wallet',
+} as const
+
+function ConnectWalletButton() {
+  return <BaseWalletMultiButton labels={WALLET_BUTTON_LABELS} />
+}
 
 function friendlyAssetName(asset: { kind: string; name: string; symbol: string }): string {
   if (asset.kind === 'stock') return `${asset.name.replace(' xStock', '')} stock (${asset.symbol})`
@@ -76,14 +90,20 @@ function WalletModalHelp() {
   useEffect(() => {
     const addHelp = () => {
       const modal = document.querySelector('.wallet-adapter-modal-wrapper')
-      if (!modal || modal.querySelector('.tinsel-wallet-help-link')) return
+      if (!modal || modal.querySelector('.tinsel-wallet-help-box')) return
+      const box = document.createElement('div')
+      box.className = 'tinsel-wallet-help-box'
+      const message = document.createElement('span')
+      message.textContent = 'No wallet app yet? Phantom or Solflare is a free app that keeps your gifts; install one, then come back here.'
+      box.appendChild(message)
       const link = document.createElement('a')
       link.className = 'tinsel-wallet-help-link'
       link.href = 'https://phantom.com/learn/guides/what-is-a-crypto-wallet'
       link.target = '_blank'
       link.rel = 'noreferrer'
       link.textContent = "What's a wallet?"
-      modal.appendChild(link)
+      box.appendChild(link)
+      modal.appendChild(box)
     }
     addHelp()
     const observer = new MutationObserver(addHelp)
@@ -154,7 +174,8 @@ function NotFoundPage() {
 function SendPage() {
   const { connection } = useConnection()
   const wallet = useWallet()
-  const [amount, setAmount] = useState(5)
+  const [amount, setAmount] = useState<number | null>(null)
+  const [amountNotice, setAmountNotice] = useState('')
   const [assetSymbol, setAssetSymbol] = useState('AAPLx')
   const [card, setCard] = useState(CARD_DESIGNS[0].id)
   const [note, setNote] = useState('')
@@ -168,7 +189,7 @@ function SendPage() {
   const [copied, setCopied] = useState(false)
 
   const asset = getAsset(assetSymbol)
-  const validation = validateSendAmount(amount)
+  const validation = amount === null ? { valid: false, error: 'Pick a dollar amount.' } : validateSendAmount(amount)
 
   useEffect(() => {
     fetchPrices(ASSETS.map((item) => item.mint)).then(setPrices).catch(() => setPrices([]))
@@ -178,12 +199,28 @@ function SendPage() {
   }, [])
 
   useEffect(() => {
-    setSparkPoints([])
-    fetchHistory(asset.mint, Date.now() - 3 * 24 * 60 * 60 * 1000).then(setSparkPoints).catch(() => setSparkPoints([]))
+    let active = true
+    fetchHistory(asset.mint, Date.now() - 3 * 24 * 60 * 60 * 1000)
+      .then((points) => { if (active) setSparkPoints(points) })
+      .catch(() => {})
+    return () => { active = false }
   }, [asset.mint])
 
   const price = prices.find((quote) => quote.mint === asset.mint)?.priceUsd ?? null
-  const estimatedTokens = price && price > 0 ? amount / price : null
+  const estimatedTokens = amount === null ? null : estimateTokenAmount(amount, price)
+
+  const updateAmount = (rawValue: string) => {
+    if (rawValue === '') {
+      setAmount(null)
+      setAmountNotice('')
+      return
+    }
+    const nextAmount = Number(rawValue)
+    setAmount(clampGiftAmount(nextAmount))
+    if (nextAmount > 50) setAmountNotice('The largest gift is $50.')
+    else if (nextAmount < 1) setAmountNotice('The smallest gift is $1.')
+    else setAmountNotice('')
+  }
 
   const createGift = async () => {
     setError('')
@@ -197,17 +234,18 @@ function SendPage() {
       return
     }
     try {
+      const giftAmount = amount ?? 0
       setBusy('Preparing your gift…')
       const giftKeypair = Keypair.generate()
       setBusy('Ask your wallet to fund the gift…')
-      const fundingTransaction = await buildFundingTransaction(connection, wallet.publicKey, giftKeypair.publicKey, asset.symbol, amount)
+      const fundingTransaction = await buildFundingTransaction(connection, wallet.publicKey, giftKeypair.publicKey, asset.symbol, giftAmount)
       const signature = await wallet.sendTransaction(fundingTransaction, connection)
       await connection.confirmTransaction(signature, 'confirmed')
       setFundingSignature(signature)
 
       if (asset.symbol !== 'USDC') {
         setBusy(`Exchanging USDC into ${asset.symbol}…`)
-        await executeJupiterSwap(connection, giftKeypair, USDC_MINT, asset.mint, usdToUsdcBaseUnits(amount))
+        await executeJupiterSwap(connection, giftKeypair, USDC_MINT, asset.mint, usdToUsdcBaseUnits(giftAmount))
       }
 
       setBusy('Wrapping your link…')
@@ -215,7 +253,7 @@ function SendPage() {
         v: 1,
         gift: giftKeypair.publicKey.toBase58(),
         asset: asset.symbol,
-        usd: amount,
+        usd: giftAmount,
         sentAt: Date.now(),
         note: note.trim().slice(0, 160),
         card,
@@ -240,7 +278,7 @@ function SendPage() {
     <main className="page-shell">
       <nav className="topbar">
         <a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a>
-        <WalletMultiButton />
+        <ConnectWalletButton />
       </nav>
 
       <section className="hero-grid">
@@ -256,14 +294,6 @@ function SendPage() {
             <span>No wallet needed for the demo</span>
           </div>
         </div>
-        <div className="preview-card" style={{ '--card-a': selectedCard.colors[0], '--card-b': selectedCard.colors[1] } as CSSProperties}>
-          <TinselFall active />
-          <div className="preview-inner">
-            <span className="preview-kicker">A gift for you</span>
-            <strong>{money(amount)} of {friendlyAssetName(asset)}</strong>
-            <p>{note || 'A small something to unwrap.'}</p>
-          </div>
-        </div>
       </section>
 
       <section className="need-box" aria-label="What you need before sending">
@@ -277,10 +307,10 @@ function SendPage() {
           <div className="step-label">1 · Pick the gift</div>
           <div className="amount-row">
             <span>$</span>
-            <input type="number" min="1" max="50" value={amount} onChange={(event) => setAmount(clampGiftAmount(Number(event.target.value)))} />
-            <input type="range" min="1" max="50" value={amount} onChange={(event) => setAmount(clampGiftAmount(Number(event.target.value)))} />
+            <input type="number" min="1" max="50" step="0.01" value={amount ?? ''} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" />
+            <input type="range" min="1" max="50" step="0.01" value={amount ?? 5} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" />
           </div>
-          {!validation.valid && <p className="form-error">{validation.error}</p>}
+          {amountNotice && <p className="fallback-note amount-note">{amountNotice}</p>}
           <div className="asset-groups">
             {(['crypto', 'stock', 'gold'] as const).map((kind) => (
               <div key={kind}>
@@ -323,15 +353,27 @@ function SendPage() {
           <div className="quote-box">
             <span>Estimated gift amount</span>
             <div className="quote-main-row">
-              <strong>{estimatedTokens ? `about ${tokenAmountText(estimatedTokens)} ${asset.symbol}` : 'Loading live price…'}</strong>
+              <strong>{amount === null ? 'Pick an amount first' : estimatedTokens ? `about ${tokenAmountText(estimatedTokens)} ${asset.symbol}` : 'Loading live price…'}</strong>
               <Sparkline points={sparkPoints} />
             </div>
             <small>We handle the exchange and network costs after your wallet approval, so the receiver pays nothing. <InfoTip text="Tinsel converts your USDC into the chosen asset automatically. It also includes the small Solana network costs needed for the receiver to claim." /></small>
           </div>
           <button className="primary-action" type="button" disabled={Boolean(busy) || !validation.valid} onClick={createGift}>
-            {busy ?? (wallet.publicKey ? `Create ${money(amount)} gift` : 'Connect wallet to create')}
+            {busy ?? (wallet.publicKey ? (amount === null ? 'Pick an amount' : `Create ${money(amount)} gift`) : 'Connect wallet to create')}
           </button>
           {error && <p className="form-error">{error}</p>}
+
+          <div className="form-preview-wrap">
+            <h3>Preview: what your friend will see</h3>
+            <div className="preview-card form-preview" style={{ '--card-a': selectedCard.colors[0], '--card-b': selectedCard.colors[1] } as CSSProperties}>
+              <TinselFall active />
+              <div className="preview-inner">
+                <span className="preview-kicker">A gift for your friend</span>
+                <strong>{amount === null ? 'Pick an amount to preview it' : `${money(amount)} of ${friendlyAssetName(asset)}`}</strong>
+                <p>{note || 'A small something to unwrap.'}</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -383,7 +425,7 @@ function DemoGiftPage() {
 
   const tokenAmount = useMemo(() => {
     const price = points[0]?.price ?? assetInfo?.priceUsd ?? 0
-    return price > 0 ? 5 / price : 0
+    return price > 0 ? (estimateTokenAmount(5, price) ?? 0) : 0
   }, [assetInfo?.priceUsd, points])
   const lastPrice = points.length > 0 ? points[points.length - 1].price : assetInfo?.priceUsd ?? null
   const currentValue = tokenAmount > 0 && lastPrice ? tokenAmount * lastPrice : 5
@@ -426,7 +468,6 @@ function DemoGiftPage() {
               <span>Official asset</span>
               <a href={`https://solscan.io/token/${asset.mint}`} target="_blank" rel="noreferrer">{shortAddress(asset.mint)}</a>
             </div>
-            <Attribution />
           </div>
 
           <div className="panel">
@@ -583,7 +624,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
       <TinselFall active={!unwrapped} />
       <nav className="topbar transparent">
         <a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a>
-        <WalletMultiButton />
+        <ConnectWalletButton />
       </nav>
 
       {!unwrapped ? (
@@ -615,7 +656,6 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
               <span>Official asset <InfoTip text="This is the verified Solana token address Tinsel uses to avoid lookalike assets." /></span>
               <a href={`https://solscan.io/token/${asset.mint}`} target="_blank" rel="noreferrer">{shortAddress(asset.mint)}</a>
             </div>
-            <Attribution />
           </div>
 
           <div className="panel">
@@ -638,7 +678,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
 
             {!wallet.publicKey && (
               <div className="wallet-choice">
-                <WalletMultiButton />
+                <ConnectWalletButton />
                 <button type="button" className="text-button" onClick={() => setShowWalletHelp(!showWalletHelp)}>New to crypto? Get a wallet in 1 minute</button>
               </div>
             )}

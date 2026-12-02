@@ -17,3 +17,8 @@ export function clampGiftAmount(value: number): number {
   if (!Number.isFinite(value)) return 1
   return Math.min(50, Math.max(1, value))
 }
+
+export function estimateTokenAmount(usdAmount: number, priceUsd: number | null | undefined): number | null {
+  if (!Number.isFinite(usdAmount) || !priceUsd || priceUsd <= 0) return null
+  return usdAmount / priceUsd
+}

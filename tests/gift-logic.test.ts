@@ -1,4 +1,4 @@
-import { clampGiftAmount, formatTokenAmount, formatUsd } from '../src/shared/format.js'
+import { clampGiftAmount, estimateTokenAmount, formatTokenAmount, formatUsd } from '../src/shared/format.js'
 import { describe, expect, it } from 'vitest'
 import { getAsset } from '../src/shared/assets'
 import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
@@ -100,6 +100,15 @@ describe('gift formatting and amount bounds', () => {
     expect(clampGiftAmount(25)).toBe(25)
   })
 
+
+  it('estimates token amounts from USD prices without decimal shifts', () => {
+    expect(estimateTokenAmount(5, 352)).toBeCloseTo(0.0142, 4)
+    expect(estimateTokenAmount(5, 426)).toBeCloseTo(0.0117, 4)
+    expect(estimateTokenAmount(5, 153)).toBeCloseTo(0.0327, 4)
+    expect(estimateTokenAmount(5, 3668)).toBeCloseTo(0.00136, 5)
+    expect(estimateTokenAmount(5, 0.0000215)).toBeCloseTo(232_558, -3)
+    expect(estimateTokenAmount(5, 0)).toBeNull()
+  })
   it('formats tiny prices and large token amounts readably', () => {
     expect(formatUsd(0.0000214)).toBe('$0.0000214')
     expect(formatUsd(352.621)).toBe('$352.62')
