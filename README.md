@@ -122,11 +122,11 @@ See `.env.example`. Never commit real API keys, wallet keys, or secret key mater
 
 `render.yaml` defines a Node web service:
 
-- build: `npm install && npm run build`
+- build: `npm install --include=dev && npm run build`
 - start: `npm start`
 - health check: `/api/health`
 
-Set `COINGECKO_API_KEY` in the Render dashboard. For paid CoinGecko Pro keys, set `COINGECKO_API_BASE=https://pro-api.coingecko.com/api/v3`; for demo keys, use the default demo base URL.
+Set `COINGECKO_API_KEY` in the Render dashboard. The server tries the demo API first and automatically retries Pro keys against CoinGecko’s Pro API; `COINGECKO_API_BASE` is only needed for a custom endpoint.
 
 ## Tests
 
