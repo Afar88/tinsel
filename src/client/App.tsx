@@ -415,6 +415,7 @@ function DemoGiftPage() {
               {assetInfo?.imageUrl && <img src={assetInfo.imageUrl} alt="" className="asset-logo" />}
               <h1>{money(5)} of {friendlyAssetName(asset)}</h1>
             </div>
+            <p className="sent-line">Sample sent {sentDate}</p>
             <p className="plain-english">{assetInfo?.description ?? asset.plainEnglish}</p>
             <div className="holding-row">
               <span>Sample gift amount</span>
@@ -603,6 +604,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
               {assetInfo?.imageUrl && <img src={assetInfo.imageUrl} alt="" className="asset-logo" />}
               <h1>{money(payload.usd)} of {friendlyAssetName(assetInfo ? { ...asset, name: assetInfo.name, symbol: assetInfo.symbol } : asset)}</h1>
             </div>
+            <p className="sent-line">Sent {sentDate}</p>
             <p className="plain-english">{assetInfo?.description ?? asset.plainEnglish}</p>
             <div className="holding-row">
               <span>Current gift balance</span>

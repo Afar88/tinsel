@@ -496,6 +496,8 @@ textarea { min-height: 108px; resize: vertical; }
   background: rgba(255, 255, 255, 0.12);
 }
 
+.sent-line { margin: -10px 0 14px; color: #91a89a; font-size: 0.88rem; font-weight: 750; }
+
 .plain-english {
   color: #c8d8cd;
   font-size: 1.02rem;
