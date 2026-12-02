@@ -160,9 +160,9 @@ The test suite covers:
 
 ## Screenshots
 
-![Mobile home page and send form](docs/screenshots/home-phone.jpg)
+![Mobile home page with the wallet panel](docs/screenshots/home-phone.jpg)
 ![Opened sample gift with real CoinGecko chart](docs/screenshots/demo-open-phone.jpg)
-![Phone-sized receiver claim screen](docs/screenshots/claim-phone.jpg)
+![Sample claim choices in a bottom sheet](docs/screenshots/claim-phone.jpg)
 ![My gifts sign-in on a phone](docs/screenshots/my-gifts-phone.jpg)
 
 ## Security notes

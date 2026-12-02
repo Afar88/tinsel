@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
-import { BaseWalletMultiButton } from '@solana/wallet-adapter-react-ui'
 import { Keypair, PublicKey } from '@solana/web3.js'
 import { ASSETS, USDC_MINT, getAsset, requiresCountryCheck } from '../shared/assets.js'
 import { buildClaimPlan, validateSendAmount } from '../shared/claim'
@@ -22,6 +21,7 @@ import {
 } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import { rememberReceivedGift } from './privyStorage'
+import { BottomSheet, ToastHost, WalletConnectSheet, WalletPanel } from './walletUi'
 import { PriceChart } from './PriceChart'
 import './App.css'
 
@@ -56,18 +56,9 @@ function LazyPrivyClaimControls({ onAddress }: { onAddress: (address: string) =>
 const money = formatUsd
 const tokenAmountText = formatTokenAmount
 
-const WALLET_BUTTON_LABELS = {
-  'change-wallet': 'Change wallet',
-  connecting: 'Connecting…',
-  'copy-address': 'Copy address',
-  copied: 'Copied',
-  disconnect: 'Disconnect',
-  'has-wallet': 'Connect wallet',
-  'no-wallet': 'Connect wallet',
-} as const
-
 function ConnectWalletButton() {
-  return <BaseWalletMultiButton labels={WALLET_BUTTON_LABELS} />
+  const [open, setOpen] = useState(false)
+  return <><button type="button" className="secondary-action" onClick={() => setOpen(true)}>Connect wallet</button>{open && <WalletConnectSheet onClose={() => setOpen(false)} />}</>
 }
 
 function friendlyAssetName(asset: { kind: string; name: string; symbol: string }): string {
@@ -178,40 +169,6 @@ function CardDesignDropdown({ value, onChange }: { value: string; onChange: (id:
   )
 }
 
-function WalletModalHelp() {
-  useEffect(() => {
-    const addHelp = () => {
-      const modal = document.querySelector('.wallet-adapter-modal-wrapper')
-      if (!modal || modal.querySelector('.tinsel-wallet-help-box')) return
-      const box = document.createElement('div')
-      box.className = 'tinsel-wallet-help-box'
-      const message = document.createElement('span')
-      message.textContent = 'No wallet app found? Install a free wallet, then come back here. On a phone, open this page inside the Phantom app.'
-      box.appendChild(message)
-      const phantom = document.createElement('a')
-      phantom.className = 'tinsel-wallet-help-link'
-      phantom.href = 'https://phantom.com/download'
-      phantom.target = '_blank'
-      phantom.rel = 'noreferrer'
-      phantom.textContent = 'Install Phantom'
-      box.appendChild(phantom)
-      const solflare = document.createElement('a')
-      solflare.className = 'tinsel-wallet-help-link'
-      solflare.href = 'https://solflare.com/download'
-      solflare.target = '_blank'
-      solflare.rel = 'noreferrer'
-      solflare.textContent = 'Install Solflare'
-      box.appendChild(solflare)
-      modal.appendChild(box)
-    }
-    addHelp()
-    const observer = new MutationObserver(addHelp)
-    observer.observe(document.body, { childList: true, subtree: true })
-    return () => observer.disconnect()
-  }, [])
-  return null
-}
-
 function shortAddress(value: string): string {
   return `${value.slice(0, 4)}…${value.slice(-4)}`
 }
@@ -246,17 +203,21 @@ function Attribution() {
 }
 
 function MyGiftsRoute() {
-  if (!import.meta.env.VITE_PRIVY_APP_ID) {
-    return (
-      <main className="page-shell narrow">
-        <p className="eyebrow">My gifts</p>
-        <h1>Receiver sign-in is not configured yet</h1>
-        <p className="plain-english">Tinsel needs the Privy App ID in its hosting settings before Google and email sign-in can work.</p>
-        <Footer />
-      </main>
-    )
-  }
-  return <><Suspense fallback={<main className="page-shell narrow"><p>Loading secure sign-in…</p></main>}><PrivyBoundary><MyGiftsPrivyPage /></PrivyBoundary></Suspense><Footer /></>
+  const wallet = useWallet()
+  return (
+    <main className="page-shell narrow my-gifts-shell">
+      <header className="compact-header">
+        <a className="brand" href="/"><span className="brand-mark">✦</span><span><strong>Tinsel</strong><small>Gifts for people new to crypto</small></span></a>
+        <span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>
+      </header>
+      {!import.meta.env.VITE_PRIVY_APP_ID ? (
+        <section className="panel"><p className="eyebrow">My gifts</p><h1>Receiver sign-in is not configured yet</h1><p className="plain-english">Tinsel needs the Privy App ID in its hosting settings before Google and email sign-in can work.</p></section>
+      ) : (
+        <Suspense fallback={<section className="panel"><p>Loading secure sign-in…</p></section>}><PrivyBoundary><MyGiftsPrivyPage /></PrivyBoundary></Suspense>
+      )}
+      <Footer />
+    </main>
+  )
 }
 
 function Footer() {
@@ -306,6 +267,7 @@ function SendPage() {
   const [giftUrl, setGiftUrl] = useState('')
   const [fundingSignature, setFundingSignature] = useState('')
   const [copied, setCopied] = useState(false)
+  const [connectSheetOpen, setConnectSheetOpen] = useState(false)
 
   const asset = getAsset(assetSymbol)
   const validation = amount === null ? { valid: false, error: 'Pick a dollar amount.' } : validateSendAmount(amount)
@@ -395,10 +357,12 @@ function SendPage() {
 
   return (
     <main className="page-shell">
-      <nav className="topbar">
-        <a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a>
-        <span className="topbar-actions"><a className="nav-link" href="/me">My gifts</a><ConnectWalletButton /></span>
-      </nav>
+      <header className="compact-header">
+        <a className="brand" href="/"><span className="brand-mark">✦</span><span><strong>Tinsel</strong><small>Gifts for people new to crypto</small></span></a>
+        <span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>
+      </header>
+
+      <WalletPanel onSendGift={() => document.getElementById('send-form')?.scrollIntoView({ behavior: 'smooth' })} />
 
       <section className="hero-grid">
         <div className="hero-copy">
@@ -416,13 +380,7 @@ function SendPage() {
         </div>
       </section>
 
-      <section className="need-box" aria-label="What you need before sending">
-        <strong>To send, you need a Phantom or Solflare wallet with a few USDC. <InfoTip text="A wallet is needed only to pay for and authorize the gift. Your receiver does not need one to unwrap." /></strong>
-        <span>Receivers need nothing — no wallet, crypto, or network fees before they unwrap.</span>
-        <a href="https://phantom.com/learn/guides/what-is-a-crypto-wallet" target="_blank" rel="noreferrer">What’s a wallet?</a>
-      </section>
-
-      <section className="builder-grid">
+      <section className="builder-grid" id="send-form">
         <div className="panel">
           <div className="step-label">1 · Pick the gift</div>
           <label className="field-label amount-label">Amount
@@ -461,9 +419,10 @@ function SendPage() {
             </div>
             <small>We handle the exchange and network costs after approval. <InfoTip text="The receiver pays nothing. Tinsel includes the small Solana network costs needed for them to claim." /></small>
           </div>
-          <button className="primary-action" type="button" disabled={Boolean(busy) || !validation.valid} onClick={createGift}>
-            {busy ?? (wallet.publicKey ? (amount === null ? 'Pick an amount' : `Create ${money(amount)} gift`) : 'Connect wallet to create')}
+          <button className="primary-action" type="button" disabled={Boolean(busy) || (wallet.publicKey ? !validation.valid : false)} onClick={() => wallet.publicKey ? void createGift() : setConnectSheetOpen(true)}>
+            {busy ?? (wallet.publicKey ? (amount === null ? 'Pick an amount' : `Create ${money(amount)} gift`) : 'Connect wallet')}
           </button>
+          {!wallet.publicKey && <p className="small-print">Connect a wallet to create this gift.</p>}
           {error && <p className="form-error">{error}</p>}
 
           <div className="form-preview-wrap">
@@ -507,7 +466,8 @@ function SendPage() {
           <article><strong>Clear value</strong><span>Live market data shows what the gift is worth now and how it changed since it was sent.</span></article>
         </div>
       </section>
-      <WalletModalHelp />
+      {connectSheetOpen && <WalletConnectSheet onClose={() => setConnectSheetOpen(false)} />}
+      <ToastHost />
       <Footer />
     </main>
   )
@@ -521,6 +481,7 @@ function DemoGiftPage() {
   const [assetInfo, setAssetInfo] = useState<AssetInfo | null>(null)
   const [points, setPoints] = useState<PricePoint[]>([])
   const [claimMessage, setClaimMessage] = useState('')
+  const [sampleClaimOpen, setSampleClaimOpen] = useState(false)
 
   useEffect(() => {
     fetchAssetInfo(asset.mint).then(setAssetInfo).catch(() => setAssetInfo(null))
@@ -582,11 +543,19 @@ function DemoGiftPage() {
           <div className="panel claim-panel">
             <div className="step-label">Sample claim</div>
             <p className="plain-english">In a real gift, this is where the receiver chooses their country, then claims with Google or an email code. Tinsel creates a wallet for them; an existing-wallet option is also available. This sample never sends anything.</p>
-            <button type="button" className="primary-action" onClick={() => setClaimMessage('In a real gift, Tinsel would sign the receiver in with Google or email, create their wallet, and move the asset into it. This sample gift has nothing on-chain to claim.')}>See what claiming does</button>
+            <button type="button" className="primary-action" onClick={() => setSampleClaimOpen(true)}>See what claiming does</button>
             {claimMessage && <div className="success-box"><strong>{claimMessage}</strong></div>}
             <p className="cash-warning small">Sample gift, nothing to claim. Ready for the real thing? <a href="/">Create a gift</a>.</p>
           </div>
         </section>
+      )}
+      {sampleClaimOpen && (
+        <BottomSheet title="Claim this gift" sample onClose={() => setSampleClaimOpen(false)}>
+          <p className="plain-english">In a real gift, one of these buttons signs the receiver in, creates their wallet, and moves the asset into it. This sample sends nothing.</p>
+          <button type="button" className="primary-action" onClick={() => setClaimMessage('In a real gift, Google sign-in would create the receiver wallet and move the gift into it. This sample sends nothing.')}>Claim with Google</button>
+          <button type="button" className="secondary-action" onClick={() => setClaimMessage('In a real gift, an email code would create the receiver wallet and move the gift into it. This sample sends nothing.')}>Use my email instead</button>
+          {claimMessage && <div className="success-box"><strong>{claimMessage}</strong></div>}
+        </BottomSheet>
       )}
       <Footer />
     </main>
@@ -738,7 +707,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
       <TinselFall active={!unwrapped} />
       <nav className="topbar transparent">
         <a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a>
-        <span className="topbar-actions"><a className="nav-link" href="/me">My gifts</a><ConnectWalletButton /></span>
+        <span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>
       </nav>
 
       {!unwrapped ? (

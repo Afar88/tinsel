@@ -152,10 +152,10 @@ export function MyGiftsPrivyPage() {
     })
   }, [connection, embedded?.address])
 
-  if (!ready) return <main className="page-shell narrow"><p>Loading secure sign-in…</p></main>
+  if (!ready) return <div className="my-gifts-content"><p>Loading secure sign-in…</p></div>
   if (!authenticated) {
     return (
-      <main className="page-shell narrow">
+      <div className="my-gifts-content">
         <p className="eyebrow">My gifts</p>
         <h1>Sign in to see your gifts</h1>
         <p className="plain-english">Use the same Google or email sign-in you used when claiming.</p>
@@ -170,12 +170,12 @@ export function MyGiftsPrivyPage() {
             <button type="button" className="secondary-action" onClick={() => login({ loginMethods: ['email'] })}>Use my email instead</button>
           </>
         )}
-      </main>
+      </div>
     )
   }
 
   return (
-    <main className="page-shell narrow">
+    <div className="my-gifts-content">
       <p className="eyebrow">My gifts</p>
       <h1>Your received gifts</h1>
       {!embedded && <p className="plain-english">Creating your wallet…</p>}
@@ -191,7 +191,7 @@ export function MyGiftsPrivyPage() {
           </div>
         </>
       )}
-    </main>
+    </div>
   )
 }
 
