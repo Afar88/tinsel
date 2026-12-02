@@ -43,7 +43,7 @@ export function PrivyClaimControls({ onAddress }: { onAddress: (address: string)
   if (!ready) return <p className="plain-english">Loading secure sign-in…</p>
 
   if (!authenticated) {
-    const google = <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['google'] })}>Claim with Google</button>
+    const google = <button type="button" className={inApp ? 'secondary-action' : 'primary-action'} onClick={() => login({ loginMethods: ['google'] })}>Claim with Google</button>
     const email = <button type="button" className={inApp ? 'primary-action' : 'secondary-action'} onClick={() => login({ loginMethods: ['email'] })}>{inApp ? 'Claim with email code' : 'Use my email instead'}</button>
     return (
       <div className="privy-claim-box">
@@ -159,8 +159,17 @@ export function MyGiftsPrivyPage() {
         <p className="eyebrow">My gifts</p>
         <h1>Sign in to see your gifts</h1>
         <p className="plain-english">Use the same Google or email sign-in you used when claiming.</p>
-        {inApp ? <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['email'] })}>Sign in with email code</button> : <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['google'] })}>Sign in with Google</button>}
-        <button type="button" className="secondary-action" onClick={() => login({ loginMethods: ['email'] })}>Use my email instead</button>
+        {inApp ? (
+          <>
+            <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['email'] })}>Sign in with email code</button>
+            <button type="button" className="secondary-action" onClick={() => login({ loginMethods: ['google'] })}>Use Google instead</button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="primary-action" onClick={() => login({ loginMethods: ['google'] })}>Sign in with Google</button>
+            <button type="button" className="secondary-action" onClick={() => login({ loginMethods: ['email'] })}>Use my email instead</button>
+          </>
+        )}
       </main>
     )
   }

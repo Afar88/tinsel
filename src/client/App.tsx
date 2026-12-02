@@ -685,18 +685,21 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
       setBusy('Preparing your claim…')
       const giftKeypair = keypairFromSecret(secretKey)
       let claimAssetSymbol = payload.asset
+      let claimedTokenAmount = tokenAmount
       if (claimPlan.mode === 'usdc-fallback') {
         setBusy('Swapping the gift into USDC…')
         const holding = await getTokenHolding(connection, giftKeypair.publicKey, asset)
         if (holding.amount === 0n) throw new Error(`No ${asset.symbol} is available to swap.`)
         await executeJupiterSwap(connection, giftKeypair, asset.mint, USDC_MINT, holding.amount)
         claimAssetSymbol = 'USDC'
+        const usdcHolding = await getTokenHolding(connection, giftKeypair.publicKey, getAsset('USDC'))
+        claimedTokenAmount = baseUnitsToUi(usdcHolding.amount, 6)
       }
       setBusy('Moving the gift to your wallet…')
-      const claimMetadata = JSON.stringify({ tinsel: 1, asset: claimAssetSymbol, tokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender, note: payload.note })
+      const claimMetadata = JSON.stringify({ tinsel: 1, asset: claimAssetSymbol, tokenAmount: claimedTokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender, note: payload.note })
       const result = await sweepGift(connection, giftKeypair, destination, claimAssetSymbol, claimMetadata)
       setClaimSignature(result.signature)
-      rememberReceivedGift(destination.toBase58(), { asset: claimAssetSymbol, tokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender, note: payload.note })
+      rememberReceivedGift(destination.toBase58(), { asset: claimAssetSymbol, tokenAmount: claimedTokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender, note: payload.note })
       await loadHolding()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The gift could not be claimed.')
