@@ -8,27 +8,14 @@ Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps tra
 
 Live site: https://tinsel.onrender.com
 
-Judge test gifts (mainnet, pre-funded; each link works like cash, so please claim only once):
-
-- Crypto judge gift: **added after the first funded deploy**
-- Tokenized stock judge gift: **added after the first funded deploy**
-- Tokenized gold judge gift: **added after the first funded deploy**
-
 What to click:
-
-1. Open one judge gift link.
-2. Tap the card to unwrap it.
-3. Read the “You received” card and the price-history chart.
-4. For a stock or gold gift, choose a country. Try a blocked country to see the USDC fallback path.
-5. Paste a Solana receiving address or connect Phantom/Solflare, then claim. The receiver does not need SOL because the gift account pays the transaction fee and token account rent.
-6. Open the Solscan transaction link shown after the claim.
-
-To test sending instead:
 
 1. Open the live site and connect Phantom or Solflare on Solana mainnet.
 2. Pick $1–$50 and choose USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG.
 3. Approve the USDC funding transaction. Tinsel uses Jupiter to swap into the chosen asset when needed.
 4. Copy the generated link and open it in a fresh browser/profile.
+5. Tap the card to unwrap it, read the “You received” card and price-history chart, choose a country for stock/gold, then claim to a wallet or pasted Solana address.
+6. Open the Solscan transaction link shown after the claim.
 
 ## What Tinsel does
 
