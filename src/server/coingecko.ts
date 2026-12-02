@@ -68,7 +68,12 @@ export class CoinGeckoService {
   }
 
   private async request<T>(path: string): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${path}`, { headers: this.headers() })
+    let response = await fetch(`${this.baseUrl}${path}`, { headers: this.headers() })
+    if (!response.ok && this.apiKey && !this.baseUrl.includes('pro-api') && (response.status === 401 || response.status === 403)) {
+      response = await fetch(`https://pro-api.coingecko.com/api/v3${path}`, {
+        headers: { accept: 'application/json', 'x-cg-pro-api-key': this.apiKey },
+      })
+    }
     if (!response.ok) throw new Error(`CoinGecko ${response.status}`)
     return response.json() as Promise<T>
   }
