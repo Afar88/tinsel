@@ -20,7 +20,7 @@ What to click:
 
 To test a real send after the demo:
 
-1. Open the live home page. In **Home**, tap **Connect wallet** and choose Phantom or Solflare from the bottom sheet. You need a few USDC; receivers need nothing before unwrapping.
+1. Open the live home page. In **Home**, tap **Connect wallet** and choose any detected Solana wallet from the bottom sheet. You need a few USDC; receivers need nothing before unwrapping.
 2. Open the **Send** tab, pick $1–$50, and choose USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG from the grouped gift dropdown.
 3. Choose a card design and note, then tap **Create $X gift**. Approve the funding transaction; the progress sheet shows funding, swapping, and link-ready states.
 4. Copy or share the generated link from the bottom sheet, then open it in a fresh browser/profile.
@@ -64,7 +64,7 @@ The server reads `COINGECKO_API_KEY` from environment variables and sends it in 
 
 Tinsel is a real Solana mainnet app:
 
-- **Sender wallet connection and signing** use the Solana wallet adapter with Wallet Standard wallets such as Phantom and Solflare.
+- **Sender wallet connection and signing** use the Solana wallet adapter with any detected Wallet Standard wallet, including wallets such as Phantom and Solflare.
 - **Receiver embedded wallets** are created by Privy after Google or email sign-in with `createOnLogin: users-without-wallets`. Receivers do not need a wallet app, SOL, or crypto before claiming.
 - **Claim metadata** is written in a Solana memo instruction (public, non-secret gift details only) so `/me` can find gifts received by the embedded wallet and show asset, note, sender, value now, and movement since received.
 - **USDC payment** — the sender signs a mainnet transaction that funds a new one-gift account with USDC and enough SOL for network fees/rent.

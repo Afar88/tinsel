@@ -37,8 +37,6 @@ export function BottomSheet({ title, onClose, children, sample }: { title: strin
   )
 }
 
-const WALLET_NAMES = ['Phantom', 'Solflare'] as const
-
 export function phantomBrowseUrl() {
   const url = encodeURIComponent(window.location.href)
   const ref = encodeURIComponent(window.location.origin)
@@ -51,8 +49,11 @@ export function WalletConnectSheet({ onClose }: { onClose: () => void }) {
   const [requested, setRequested] = useState('')
   const closeRef = useRef(onClose)
   closeRef.current = onClose
-  const rows = WALLET_NAMES.map((name) => wallet.wallets.find((item) => item.adapter.name === name)).filter(Boolean)
-  const anyDetected = rows.some((item) => item && item.readyState === WalletReadyState.Installed)
+  const uniqueWallets = wallet.wallets.filter((item, index, all) => all.findIndex((other) => other.adapter.name === item.adapter.name) === index)
+  const detectedWallets = uniqueWallets.filter((item) => item.readyState === WalletReadyState.Installed)
+  const rows = (detectedWallets.length > 0 ? detectedWallets : uniqueWallets)
+    .sort((a, b) => Number(b.readyState === WalletReadyState.Installed) - Number(a.readyState === WalletReadyState.Installed) || a.adapter.name.localeCompare(b.adapter.name))
+  const anyDetected = detectedWallets.length > 0
 
   useEffect(() => {
     if (!requested || wallet.wallet?.adapter.name !== requested) return
@@ -76,19 +77,19 @@ export function WalletConnectSheet({ onClose }: { onClose: () => void }) {
     <BottomSheet title="Connect a wallet" onClose={onClose}>
       <div className="wallet-sheet-list">
         {rows.map((item) => {
-          if (!item) return null
           const detected = item.readyState === WalletReadyState.Installed
-          const install = item.adapter.name === 'Phantom' ? 'https://phantom.com/download' : 'https://solflare.com/download'
+          const install = item.adapter.name === 'Phantom' ? 'https://phantom.com/download' : item.adapter.name === 'Solflare' ? 'https://solflare.com/download' : ''
           return (
             <div className="wallet-sheet-row" key={item.adapter.name}>
               <img src={item.adapter.icon} alt="" />
               <span><strong>{item.adapter.name}</strong><small>{detected ? 'Detected' : 'Install'}</small></span>
-              {detected ? <button type="button" className="secondary-action" disabled={Boolean(connecting)} onClick={() => connect(item.adapter.name)}>{connecting === item.adapter.name ? 'Connecting…' : 'Connect'}</button> : <a className="secondary-action" href={install} target="_blank" rel="noreferrer">Install</a>}
+              {detected ? <button type="button" className="secondary-action" disabled={Boolean(connecting)} onClick={() => connect(item.adapter.name)}>{connecting === item.adapter.name ? 'Connecting…' : 'Connect'}</button> : install ? <a className="secondary-action" href={install} target="_blank" rel="noreferrer">Install</a> : null}
             </div>
           )
         })}
       </div>
-      {!anyDetected && <div className="sheet-note"><strong>No wallet app found.</strong><p>Install Phantom or Solflare, then come back here. On a phone, open this page inside the Phantom app.</p><a className="primary-action" href={phantomBrowseUrl()}>Open in Phantom</a></div>}
+      {rows.length > 0 && <p className="small-print wallet-standard-note">Detected Solana wallets appear here automatically.</p>}
+      {!anyDetected && <div className="sheet-note"><strong>No wallet app found.</strong><p>Install any Solana wallet that supports Wallet Standard, such as Phantom or Solflare, then come back here. On a phone, open this page inside your wallet app.</p><a className="primary-action" href={phantomBrowseUrl()}>Open in Phantom</a></div>}
     </BottomSheet>
   )
 }
