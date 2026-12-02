@@ -64,7 +64,11 @@ export function makeGiftUrl(origin: string, payload: GiftPublicPayload, secretKe
 export function parseGiftPath(pathname: string): GiftPublicPayload | null {
   const match = pathname.match(/^\/g\/([A-Za-z0-9_-]+)\/?$/)
   if (!match) return null
-  return decodePayload(match[1])
+  try {
+    return decodePayload(match[1])
+  } catch {
+    return null
+  }
 }
 
 export function parseSecretFragment(hash: string): string | null {

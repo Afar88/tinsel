@@ -77,6 +77,9 @@ function Attribution() {
 function App() {
   const payload = useMemo(() => parseGiftPath(window.location.pathname), [])
   if (payload) return <GiftPage payload={payload} />
+  if (window.location.pathname.startsWith('/g/')) {
+    return <main className="page-shell"><nav className="topbar"><a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a></nav><section className="panel"><h1>This gift link is incomplete or malformed.</h1><p className="plain-english">Ask the sender to copy and resend the complete link, including everything after #.</p></section></main>
+  }
   return <SendPage />
 }
 
