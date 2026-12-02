@@ -47,13 +47,13 @@ export function evaluateCountryClaim(asset: GiftAsset, countryCode: string | nul
 
   if (isBlockedForAsset(asset, country)) {
     const restriction = asset.kind === 'stock'
-      ? 'xStocks are not offered to people in the US, UK, Canada, or Australia.'
+      ? 'These stock tokens are not offered to people in the US, UK, Canada, or Australia.'
       : 'PAXG gifts are not offered to EU residents.'
     return {
       requiresCheck: true,
       directClaimAllowed: false,
       fallbackToUsdc: true,
-      reason: `${restriction} You can still receive the same value in USDC.`,
+      reason: `${restriction} You can still receive the same value in digital dollars (USDC).`,
     }
   }
 

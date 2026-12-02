@@ -29,7 +29,7 @@ To test a real send after the demo:
 
 Tinsel makes a first crypto gift feel like opening a normal holiday card:
 
-- no seed phrase needed before unwrapping;
+- no crypto setup needed before unwrapping;
 - plain-English explanations, not crypto jargon;
 - a festive tap-to-unwrap card with falling tinsel;
 - live prices and a “since this gift was sent” chart;

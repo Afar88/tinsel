@@ -653,7 +653,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
             </label>
 
             <button type="button" className="primary-action" disabled={Boolean(busy) || !destination || claimSignature.length > 0 || giftLooksEmpty} onClick={claim}>
-              {busy ?? (claimPlan.mode === 'usdc-fallback' ? 'Claim as USDC instead' : `Claim ${asset.symbol}`)}
+              {busy ?? (claimPlan.mode === 'usdc-fallback' ? 'Claim as digital dollars (USDC)' : `Claim ${asset.symbol}`)}
             </button>
             {claimSignature && (
               <div className="success-box">
