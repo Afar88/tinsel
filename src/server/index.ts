@@ -7,6 +7,7 @@ import { Connection, PublicKey, clusterApiUrl } from '@solana/web3.js'
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token'
 import { ASSETS, getAsset } from '../shared/assets.js'
 import { decodePayload } from '../shared/gift.js'
+import { tokenAccountAmount } from '../shared/solana.js'
 import { CoinGeckoService } from './coingecko.js'
 
 const app = express()
@@ -74,19 +75,13 @@ async function readWithRpcFallback<T>(read: (connection: Connection) => Promise<
   throw lastError instanceof Error ? lastError : new Error('Solana RPC unavailable')
 }
 
-function readTokenAmount(data: Uint8Array): bigint {
-  let amount = 0n
-  for (let index = 0; index < 8; index += 1) amount |= BigInt(data[64 + index] ?? 0) << BigInt(index * 8)
-  return amount
-}
-
 async function readUsdcBalance(owner: PublicKey): Promise<number> {
   const usdcMint = new PublicKey(getAsset('USDC').mint)
   const ata = getAssociatedTokenAddressSync(usdcMint, owner, false, TOKEN_PROGRAM_ID)
   const account = await readWithRpcFallback((connection) => connection.getAccountInfo(ata, 'confirmed'))
   if (!account) return 0
   if (!account.owner.equals(TOKEN_PROGRAM_ID) || account.data.length < 72) throw new Error('The USDC account is malformed.')
-  return Number(readTokenAmount(account.data)) / 1_000_000
+  return Number(tokenAccountAmount(account.data)) / 1_000_000
 }
 
 app.get('/api/wallet-balance/:address', async (request, response) => {

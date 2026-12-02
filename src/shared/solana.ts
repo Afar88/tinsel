@@ -62,6 +62,12 @@ export function baseUnitsToUi(amount: bigint | number | string, decimals: number
   return Number(amount) / 10 ** decimals
 }
 
+export function tokenAccountAmount(data: Uint8Array): bigint {
+  let amount = 0n
+  for (let index = 0; index < 8; index += 1) amount |= BigInt(data[64 + index] ?? 0) << BigInt(index * 8)
+  return amount
+}
+
 export function usdToUsdcBaseUnits(usd: number): bigint {
   return uiAmountToBaseUnits(usd, 6)
 }
@@ -147,8 +153,7 @@ export async function closeEmptyTokenAccountIfNeeded(connection: Connection, key
   const ata = ataFor(new PublicKey(mintAddress), keypair.publicKey, programId)
   const account = await connection.getAccountInfo(ata)
   if (!account) return null
-  const balance = await connection.getTokenAccountBalance(ata)
-  if (balance.value.amount !== '0') return null
+  if (account.data.length < 72 || tokenAccountAmount(account.data) !== 0n) return null
   const instruction = createCloseAccountInstruction(ata, keypair.publicKey, keypair.publicKey, [], programId)
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
   const message = new TransactionMessage({ payerKey: keypair.publicKey, recentBlockhash: blockhash, instructions: [instruction] }).compileToV0Message()
@@ -190,8 +195,8 @@ export async function getTokenHolding(connection: Connection, owner: PublicKey, 
   const ata = ataFor(new PublicKey(asset.mint), owner, programId)
   const account = await connection.getAccountInfo(ata)
   if (!account) return { ata, amount: 0n, accountLamports: 0, exists: false }
-  const parsed = await connection.getTokenAccountBalance(ata)
-  return { ata, amount: BigInt(parsed.value.amount), accountLamports: account.lamports, exists: true }
+  if (account.data.length < 72) throw new Error('The token account is malformed.')
+  return { ata, amount: tokenAccountAmount(account.data), accountLamports: account.lamports, exists: true }
 }
 
 const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
