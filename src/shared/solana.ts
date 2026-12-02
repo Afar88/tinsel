@@ -1,0 +1,263 @@
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountInstruction,
+  createCloseAccountInstruction,
+  createTransferInstruction,
+  getAssociatedTokenAddressSync,
+} from '@solana/spl-token'
+import {
+  ComputeBudgetProgram,
+  Connection,
+  Keypair,
+  PublicKey,
+  SystemProgram,
+  TransactionMessage,
+  VersionedTransaction,
+  type TransactionInstruction,
+} from '@solana/web3.js'
+import bs58 from 'bs58'
+import type { GiftAsset } from './assets.js'
+import { USDC_MINT, assetByMint, assetBySymbol, getAsset } from './assets.js'
+
+
+function base64ToBytes(value: string): Uint8Array {
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
+
+export const TOKEN_PROGRAMS = {
+  'spl-token': TOKEN_PROGRAM_ID,
+  'token-2022': TOKEN_2022_PROGRAM_ID,
+  native: TOKEN_PROGRAM_ID,
+} as const
+
+export const ESTIMATED_GIFT_SOL_LAMPORTS = 5_500_000
+export const SWEEP_SAFETY_LAMPORTS = 100_000
+
+export function tokenProgramFor(asset: GiftAsset): PublicKey {
+  return TOKEN_PROGRAMS[asset.tokenProgram]
+}
+
+export function ataFor(mint: PublicKey, owner: PublicKey, programId: PublicKey): PublicKey {
+  return getAssociatedTokenAddressSync(mint, owner, false, programId, ASSOCIATED_TOKEN_PROGRAM_ID)
+}
+
+export function keypairFromSecret(secretKey: string): Keypair {
+  return Keypair.fromSecretKey(bs58.decode(secretKey))
+}
+
+export function secretFromKeypair(keypair: Keypair): string {
+  return bs58.encode(keypair.secretKey)
+}
+
+export function uiAmountToBaseUnits(amount: number, decimals: number): bigint {
+  return BigInt(Math.round(amount * 10 ** decimals))
+}
+
+export function baseUnitsToUi(amount: bigint | number | string, decimals: number): number {
+  return Number(amount) / 10 ** decimals
+}
+
+export function usdToUsdcBaseUnits(usd: number): bigint {
+  return uiAmountToBaseUnits(usd, 6)
+}
+
+export async function buildFundingTransaction(
+  connection: Connection,
+  sender: PublicKey,
+  gift: PublicKey,
+  assetSymbol: string,
+  usdAmount: number,
+): Promise<VersionedTransaction> {
+  const asset = getAsset(assetSymbol)
+  const usdcMint = new PublicKey(USDC_MINT)
+  const senderUsdcAta = ataFor(usdcMint, sender, TOKEN_PROGRAM_ID)
+  const giftUsdcAta = ataFor(usdcMint, gift, TOKEN_PROGRAM_ID)
+  const instructions: TransactionInstruction[] = [
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2_000 }),
+    SystemProgram.transfer({ fromPubkey: sender, toPubkey: gift, lamports: ESTIMATED_GIFT_SOL_LAMPORTS }),
+  ]
+
+  if ((await connection.getAccountInfo(giftUsdcAta)) === null) {
+    instructions.push(createAssociatedTokenAccountInstruction(sender, giftUsdcAta, gift, usdcMint, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID))
+  }
+
+  instructions.push(createTransferInstruction(senderUsdcAta, giftUsdcAta, sender, usdToUsdcBaseUnits(usdAmount), [], TOKEN_PROGRAM_ID))
+
+  const { blockhash } = await connection.getLatestBlockhash('confirmed')
+  const message = new TransactionMessage({
+    payerKey: sender,
+    recentBlockhash: blockhash,
+    instructions,
+  }).compileToV0Message()
+  return new VersionedTransaction(message)
+}
+
+export interface JupiterQuote {
+  inputMint: string
+  inAmount: string
+  outputMint: string
+  outAmount: string
+  otherAmountThreshold: string
+  swapMode: string
+  slippageBps: number
+  priceImpactPct?: string
+  routePlan?: unknown[]
+  [key: string]: unknown
+}
+
+export async function getJupiterQuote(inputMint: string, outputMint: string, amount: bigint, slippageBps = 100): Promise<JupiterQuote> {
+  const params = new URLSearchParams({
+    inputMint,
+    outputMint,
+    amount: amount.toString(),
+    slippageBps: String(slippageBps),
+    restrictIntermediateTokens: 'true',
+  })
+  const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`)
+  if (!response.ok) throw new Error(`Jupiter quote failed: ${response.status}`)
+  return response.json() as Promise<JupiterQuote>
+}
+
+export async function getJupiterSwapTransaction(quote: JupiterQuote, userPublicKey: PublicKey): Promise<VersionedTransaction> {
+  const response = await fetch('https://api.jup.ag/swap/v1/swap', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      quoteResponse: quote,
+      userPublicKey: userPublicKey.toBase58(),
+      wrapAndUnwrapSol: true,
+      dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: 'auto',
+    }),
+  })
+  if (!response.ok) throw new Error(`Jupiter swap transaction failed: ${response.status}`)
+  const body = await response.json() as { swapTransaction?: string }
+  if (!body.swapTransaction) throw new Error('Jupiter did not return a transaction')
+  return VersionedTransaction.deserialize(base64ToBytes(body.swapTransaction))
+}
+
+export async function closeEmptyTokenAccountIfNeeded(connection: Connection, keypair: Keypair, mintAddress: string): Promise<string | null> {
+  const asset = assetByMint.get(mintAddress)
+  if (!asset || asset.tokenProgram === 'native') return null
+  const programId = tokenProgramFor(asset)
+  const ata = ataFor(new PublicKey(mintAddress), keypair.publicKey, programId)
+  const account = await connection.getAccountInfo(ata)
+  if (!account) return null
+  const balance = await connection.getTokenAccountBalance(ata)
+  if (balance.value.amount !== '0') return null
+  const instruction = createCloseAccountInstruction(ata, keypair.publicKey, keypair.publicKey, [], programId)
+  const { blockhash } = await connection.getLatestBlockhash('confirmed')
+  const message = new TransactionMessage({ payerKey: keypair.publicKey, recentBlockhash: blockhash, instructions: [instruction] }).compileToV0Message()
+  const transaction = new VersionedTransaction(message)
+  transaction.sign([keypair])
+  const signature = await connection.sendRawTransaction(transaction.serialize(), { skipPreflight: false, maxRetries: 3 })
+  await connection.confirmTransaction(signature, 'confirmed')
+  return signature
+}
+
+export async function executeJupiterSwap(
+  connection: Connection,
+  keypair: Keypair,
+  inputMint: string,
+  outputMint: string,
+  amount: bigint,
+): Promise<string> {
+  const quote = await getJupiterQuote(inputMint, outputMint, amount)
+  const transaction = await getJupiterSwapTransaction(quote, keypair.publicKey)
+  transaction.sign([keypair])
+  const signature = await connection.sendRawTransaction(transaction.serialize(), { skipPreflight: false, maxRetries: 3 })
+  await connection.confirmTransaction(signature, 'confirmed')
+  await closeEmptyTokenAccountIfNeeded(connection, keypair, inputMint).catch(() => null)
+  return signature
+}
+
+export interface TokenHolding {
+  ata: PublicKey
+  amount: bigint
+  accountLamports: number
+  exists: boolean
+}
+
+export async function getTokenHolding(connection: Connection, owner: PublicKey, asset: GiftAsset): Promise<TokenHolding> {
+  if (asset.tokenProgram === 'native') {
+    return { ata: owner, amount: BigInt(await connection.getBalance(owner)), accountLamports: 0, exists: true }
+  }
+  const programId = tokenProgramFor(asset)
+  const ata = ataFor(new PublicKey(asset.mint), owner, programId)
+  const account = await connection.getAccountInfo(ata)
+  if (!account) return { ata, amount: 0n, accountLamports: 0, exists: false }
+  const parsed = await connection.getTokenAccountBalance(ata)
+  return { ata, amount: BigInt(parsed.value.amount), accountLamports: account.lamports, exists: true }
+}
+
+export interface SweepBuildResult {
+  transaction: VersionedTransaction
+  sweptTokenAmount: bigint
+  sweptSolLamports: number
+}
+
+export async function buildSweepTransaction(
+  connection: Connection,
+  gift: Keypair,
+  receiver: PublicKey,
+  assetSymbol: string,
+): Promise<SweepBuildResult> {
+  const asset = assetBySymbol.get(assetSymbol)
+  if (!asset) throw new Error(`Unsupported asset: ${assetSymbol}`)
+
+  const instructions: TransactionInstruction[] = [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2_000 })]
+  let sweptTokenAmount = 0n
+  let receiverRentCost = 0
+  let sourceRentRecovered = 0
+
+  if (asset.tokenProgram !== 'native') {
+    const programId = tokenProgramFor(asset)
+    const mint = new PublicKey(asset.mint)
+    const source = await getTokenHolding(connection, gift.publicKey, asset)
+    if (!source.exists || source.amount === 0n) throw new Error(`No ${asset.symbol} is sitting in this gift`)
+    sweptTokenAmount = source.amount
+    sourceRentRecovered = source.accountLamports
+    const receiverAta = ataFor(mint, receiver, programId)
+    if ((await connection.getAccountInfo(receiverAta)) === null) {
+      receiverRentCost = await connection.getMinimumBalanceForRentExemption(165)
+      instructions.push(createAssociatedTokenAccountInstruction(gift.publicKey, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
+    }
+    instructions.push(createTransferInstruction(source.ata, receiverAta, gift.publicKey, source.amount, [], programId))
+    instructions.push(createCloseAccountInstruction(source.ata, gift.publicKey, gift.publicKey, [], programId))
+  }
+
+  instructions.push(SystemProgram.transfer({ fromPubkey: gift.publicKey, toPubkey: receiver, lamports: 1 }))
+  const { blockhash } = await connection.getLatestBlockhash('confirmed')
+  const draftMessage = new TransactionMessage({ payerKey: gift.publicKey, recentBlockhash: blockhash, instructions }).compileToV0Message()
+  const fee = (await connection.getFeeForMessage(draftMessage, 'confirmed')).value ?? 10_000
+  const balance = await connection.getBalance(gift.publicKey)
+  const lockedRentDelta = Math.max(0, receiverRentCost - sourceRentRecovered)
+  const sweptSolLamports = Math.max(0, balance - lockedRentDelta - fee - SWEEP_SAFETY_LAMPORTS)
+
+  instructions[instructions.length - 1] = SystemProgram.transfer({ fromPubkey: gift.publicKey, toPubkey: receiver, lamports: sweptSolLamports })
+  const message = new TransactionMessage({ payerKey: gift.publicKey, recentBlockhash: blockhash, instructions }).compileToV0Message()
+  const transaction = new VersionedTransaction(message)
+  transaction.sign([gift])
+  return { transaction, sweptTokenAmount, sweptSolLamports }
+}
+
+export async function sweepGift(
+  connection: Connection,
+  gift: Keypair,
+  receiver: PublicKey,
+  assetSymbol: string,
+): Promise<{ signature: string; sweptTokenAmount: bigint; sweptSolLamports: number }> {
+  const built = await buildSweepTransaction(connection, gift, receiver, assetSymbol)
+  const signature = await connection.sendRawTransaction(built.transaction.serialize(), { skipPreflight: false, maxRetries: 3 })
+  await connection.confirmTransaction(signature, 'confirmed')
+  return { signature, ...built }
+}
+
+export function explorerTxUrl(signature: string): string {
+  return `https://solscan.io/tx/${signature}`
+}

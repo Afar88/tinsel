@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { getAsset } from '../src/shared/assets'
+import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
+import { canReclaim, evaluateCountryClaim, isBlockedForAsset, reclaimAvailableAt } from '../src/shared/compliance'
+import { decodePayload, encodePayload, makeGiftUrl, parseGiftLocation, parseSecretFragment } from '../src/shared/gift'
+
+describe('gift link encoding', () => {
+  it('keeps the secret in the URL fragment and round-trips public details', () => {
+    const payload = {
+      v: 1 as const,
+      gift: '5Pz6RiJqQ3fXQME5oDhWU9x7KTrEz8kX1QZuvxvZt7oA',
+      asset: 'AAPLx',
+      usd: 5,
+      sentAt: 1767225600000,
+      note: 'Happy holidays',
+      card: 'evergreen',
+    }
+    const encoded = encodePayload(payload)
+    expect(decodePayload(encoded)).toEqual(payload)
+    const url = makeGiftUrl('https://tinsel.example', payload, 'secret-in-fragment')
+    const parsed = new URL(url)
+    expect(parsed.pathname.startsWith('/g/')).toBe(true)
+    expect(parsed.hash).toBe('#k=secret-in-fragment')
+    expect(url.split('#')[0]).not.toContain('secret-in-fragment')
+    expect(parseGiftLocation(parsed.pathname, parsed.hash)?.secretKey).toBe('secret-in-fragment')
+    expect(parseSecretFragment(parsed.hash)).toBe('secret-in-fragment')
+  })
+
+  it('rejects amounts outside the gift range', () => {
+    expect(validateSendAmount(0.99).valid).toBe(false)
+    expect(validateSendAmount(1).valid).toBe(true)
+    expect(validateSendAmount(50).valid).toBe(true)
+    expect(validateSendAmount(50.01).valid).toBe(false)
+  })
+})
+
+describe('country check and USDC fallback', () => {
+  it.each(['US', 'GB', 'CA', 'AU'])('blocks direct xStock claims for %s', (country) => {
+    const asset = getAsset('TSLAx')
+    expect(isBlockedForAsset(asset, country)).toBe(true)
+    const decision = evaluateCountryClaim(asset, country)
+    expect(decision.directClaimAllowed).toBe(false)
+    expect(decision.fallbackToUsdc).toBe(true)
+    const plan = buildClaimPlan(asset, country)
+    expect(plan.mode).toBe('usdc-fallback')
+    expect(plan.claimAssetSymbol).toBe('USDC')
+    expect(plan.requiresSwapBeforeSweep).toBe(true)
+  })
+
+  it('allows xStocks in non-blocked countries', () => {
+    const plan = buildClaimPlan(getAsset('NVDAx'), 'NG')
+    expect(plan.mode).toBe('direct')
+    expect(plan.claimAssetSymbol).toBe('NVDAx')
+  })
+
+  it('requires a country answer before stock or gold claims', () => {
+    expect(buildClaimPlan(getAsset('AAPLx'), '').mode).toBe('needs-country')
+    expect(buildClaimPlan(getAsset('PAXG'), '').mode).toBe('needs-country')
+  })
+
+  it.each(['FR', 'DE', 'ES', 'NL'])('uses USDC fallback for PAXG in EU country %s', (country) => {
+    const plan = buildClaimPlan(getAsset('PAXG'), country)
+    expect(plan.mode).toBe('usdc-fallback')
+    expect(plan.claimAssetSymbol).toBe('USDC')
+    expect(planFallbackSwap('PAXG', country)).toEqual({ input: 'PAXG', output: 'USDC' })
+  })
+
+  it('does not country-check ordinary crypto', () => {
+    const plan = buildClaimPlan(getAsset('BONK'), 'US')
+    expect(plan.mode).toBe('direct')
+    expect(plan.requiresSwapBeforeSweep).toBe(false)
+  })
+})
+
+describe('claim and reclaim timing', () => {
+  const sentAt = Date.UTC(2025, 11, 1)
+  it('allows claims before seven days', () => {
+    expect(canReclaim(sentAt, sentAt + 6 * 24 * 60 * 60 * 1000)).toBe(false)
+    expect(decideGiftAction({ assetSymbol: 'USDC', sentAtMs: sentAt, claimed: false }, sentAt + 1000)).toBe('claim')
+  })
+
+  it('opens sender reclaim exactly after seven days', () => {
+    const boundary = reclaimAvailableAt(sentAt)
+    expect(boundary).toBe(sentAt + 7 * 24 * 60 * 60 * 1000)
+    expect(canReclaim(sentAt, boundary)).toBe(true)
+    expect(decideGiftAction({ assetSymbol: 'USDC', sentAtMs: sentAt, claimed: false }, boundary)).toBe('reclaim')
+  })
+
+  it('does not reclaim an already empty gift', () => {
+    expect(decideGiftAction({ assetSymbol: 'USDC', sentAtMs: sentAt, claimed: true }, reclaimAvailableAt(sentAt))).toBe('empty')
+  })
+})

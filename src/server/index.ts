@@ -1,0 +1,111 @@
+import compression from 'compression'
+import express from 'express'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { ASSETS } from '../shared/assets.js'
+import { decodePayload } from '../shared/gift.js'
+import { CoinGeckoService } from './coingecko.js'
+
+const app = express()
+const port = Number(process.env.PORT ?? 8787)
+const coingecko = new CoinGeckoService()
+const dirname = path.dirname(fileURLToPath(import.meta.url))
+const clientDist = path.resolve(dirname, '../../dist')
+
+app.disable('x-powered-by')
+app.use(compression())
+app.use(express.json({ limit: '64kb' }))
+
+const actionHeaders = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET,POST,OPTIONS',
+  'access-control-allow-headers': 'content-type,authorization,content-encoding,accept-encoding',
+}
+
+app.options('/api/actions/*', (_request, response) => {
+  response.set(actionHeaders).status(204).end()
+})
+
+app.get('/actions.json', (_request, response) => {
+  response.set(actionHeaders).json({
+    rules: [
+      { pathPattern: '/g/*', apiPath: '/api/actions/gift/*' },
+    ],
+  })
+})
+
+app.get('/api/health', (_request, response) => {
+  response.json({ ok: true, network: 'solana-mainnet', coingeckoKeyConfigured: Boolean(process.env.COINGECKO_API_KEY) })
+})
+
+app.get('/api/config', (_request, response) => {
+  response.json({
+    network: 'mainnet-beta',
+    assets: ASSETS,
+    attribution: 'Data by CoinGecko API',
+  })
+})
+
+app.get('/api/prices', async (request, response) => {
+  const mints = String(request.query.mints ?? '').split(',').map((mint) => mint.trim()).filter(Boolean)
+  if (mints.length === 0) {
+    response.status(400).json({ error: 'Pass at least one mint.' })
+    return
+  }
+  response.json({ prices: await coingecko.prices(mints), attribution: 'Data by CoinGecko API' })
+})
+
+app.get('/api/assets/:mint', async (request, response) => {
+  response.json({ asset: await coingecko.assetInfo(request.params.mint), attribution: 'Data by CoinGecko API' })
+})
+
+app.get('/api/history/:mint', async (request, response) => {
+  const since = Number(request.query.since ?? Math.floor(Date.now() / 1000) - 24 * 60 * 60)
+  response.json({ points: await coingecko.history(request.params.mint, since), attribution: 'Data by CoinGecko API' })
+})
+
+app.get('/api/actions/gift/:payload', (request, response) => {
+  try {
+    const payload = decodePayload(request.params.payload)
+    const origin = `${request.protocol}://${request.get('host')}`
+    const openUrl = `${origin}/g/${request.params.payload}`
+    response.set(actionHeaders).json({
+      icon: `${origin}/tinsel-card.svg`,
+      title: `Unwrap a $${payload.usd} ${payload.asset} gift`,
+      description: payload.note ? `“${payload.note}” Open Tinsel to unwrap this Solana gift securely.` : 'Open Tinsel to unwrap this Solana gift securely.',
+      label: 'Unwrap gift',
+      links: {
+        actions: [
+          { label: 'Unwrap this gift', href: openUrl },
+        ],
+      },
+    })
+  } catch {
+    response.set(actionHeaders).status(400).json({ message: 'This Tinsel gift link is malformed.' })
+  }
+})
+
+app.post('/api/actions/gift/:payload', (_request, response) => {
+  response.set(actionHeaders).status(400).json({
+    message: 'For safety, the gift key never reaches this server. Open the full Tinsel link in a browser to unwrap and claim it.',
+  })
+})
+
+app.use(express.static(clientDist, { maxAge: '1h', index: false }))
+
+app.get('*', (request, response, next) => {
+  const indexPath = path.join(clientDist, 'index.html')
+  if (request.path.startsWith('/api/')) {
+    next()
+    return
+  }
+  response.sendFile(indexPath)
+})
+
+app.use((_request, response) => {
+  response.status(404).json({ error: 'Not found' })
+})
+
+app.listen(port, () => {
+  console.log(`Tinsel listening on http://localhost:${port}`)
+})

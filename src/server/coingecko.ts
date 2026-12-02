@@ -1,0 +1,133 @@
+import { assetByMint } from '../shared/assets.js'
+import type { AssetInfo, PricePoint, PriceQuote } from '../shared/market.js'
+
+const COINGECKO_NETWORK = 'solana'
+const DEFAULT_BASE_URL = 'https://api.coingecko.com/api/v3'
+
+const FALLBACK_PRICES: Record<string, number> = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 1,
+  So11111111111111111111111111111111111111112: 140,
+  DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: 0.000012,
+  JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: 0.4,
+  XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB: 430,
+  XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp: 275,
+  Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh: 180,
+  '5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW': 4100,
+}
+
+function cacheKey(parts: unknown[]): string {
+  return JSON.stringify(parts)
+}
+
+export class CoinGeckoService {
+  private readonly apiKey = process.env.COINGECKO_API_KEY ?? ''
+  private readonly baseUrl = process.env.COINGECKO_API_BASE ?? DEFAULT_BASE_URL
+  private readonly cache = new Map<string, { expires: number; value: unknown }>()
+
+  private headers(): Record<string, string> {
+    if (!this.apiKey) return { accept: 'application/json' }
+    const header = this.baseUrl.includes('pro-api') ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key'
+    return { accept: 'application/json', [header]: this.apiKey }
+  }
+
+  private async cached<T>(keyParts: unknown[], ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    const key = cacheKey(keyParts)
+    const hit = this.cache.get(key)
+    if (hit && hit.expires > Date.now()) return hit.value as T
+    const value = await loader()
+    this.cache.set(key, { expires: Date.now() + ttlMs, value })
+    return value
+  }
+
+  private async request<T>(path: string): Promise<T> {
+    const response = await fetch(`${this.baseUrl}${path}`, { headers: this.headers() })
+    if (!response.ok) throw new Error(`CoinGecko ${response.status}`)
+    return response.json() as Promise<T>
+  }
+
+  async prices(mints: string[]): Promise<PriceQuote[]> {
+    const unique = [...new Set(mints)].slice(0, 100)
+    try {
+      return await this.cached(['prices', unique], 30_000, async () => {
+        const path = `/onchain/simple/networks/${COINGECKO_NETWORK}/token_price/${unique.join(',')}?include_24hr_price_change=true&include_inactive_source=true`
+        const body = await this.request<{
+          data?: { attributes?: { token_prices?: Record<string, string>; h24_price_change_percentage?: Record<string, string> } }
+        }>(path)
+        const prices = body.data?.attributes?.token_prices ?? {}
+        const changes = body.data?.attributes?.h24_price_change_percentage ?? {}
+        return unique.map((mint) => ({
+          mint,
+          priceUsd: prices[mint] === undefined ? null : Number(prices[mint]),
+          change24h: changes[mint] === undefined ? null : Number(changes[mint]),
+          source: 'coingecko' as const,
+        }))
+      })
+    } catch {
+      return unique.map((mint) => ({
+        mint,
+        priceUsd: FALLBACK_PRICES[mint] ?? null,
+        change24h: null,
+        source: 'fallback' as const,
+      }))
+    }
+  }
+
+  async assetInfo(mint: string): Promise<AssetInfo> {
+    const local = assetByMint.get(mint)
+    try {
+      return await this.cached(['asset', mint], 5 * 60_000, async () => {
+        const body = await this.request<{
+          data?: { attributes?: { name?: string; symbol?: string; decimals?: number; image_url?: string; price_usd?: string } }
+        }>(`/onchain/networks/${COINGECKO_NETWORK}/tokens/${mint}?include_inactive_source=true`)
+        const attributes = body.data?.attributes ?? {}
+        return {
+          mint,
+          name: attributes.name ?? local?.name ?? 'Unknown asset',
+          symbol: attributes.symbol ?? local?.symbol ?? 'TOKEN',
+          decimals: attributes.decimals ?? local?.decimals ?? 6,
+          imageUrl: attributes.image_url ?? null,
+          priceUsd: attributes.price_usd === undefined ? null : Number(attributes.price_usd),
+          description: local?.plainEnglish ?? 'A token on Solana.',
+          attribution: 'Data by CoinGecko API' as const,
+        }
+      })
+    } catch {
+      return {
+        mint,
+        name: local?.name ?? 'Unknown asset',
+        symbol: local?.symbol ?? 'TOKEN',
+        decimals: local?.decimals ?? 6,
+        imageUrl: null,
+        priceUsd: FALLBACK_PRICES[mint] ?? null,
+        description: local?.plainEnglish ?? 'A token on Solana.',
+        attribution: 'Data by CoinGecko API',
+      }
+    }
+  }
+
+  async history(mint: string, sinceSeconds: number): Promise<PricePoint[]> {
+    try {
+      return await this.cached(['history', mint, sinceSeconds], 5 * 60_000, async () => {
+        const ageSeconds = Math.max(0, Math.floor(Date.now() / 1000) - sinceSeconds)
+        const timeframe = ageSeconds <= 3 * 24 * 60 * 60 ? 'hour' : 'day'
+        const aggregate = timeframe === 'hour' ? '4' : '1'
+        const body = await this.request<{
+          data?: { attributes?: { ohlcv_list?: [number, number, number, number, number, number][] } }
+        }>(`/onchain/networks/${COINGECKO_NETWORK}/tokens/${mint}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=1000&currency=usd&include_empty_intervals=true&include_inactive_source=true`)
+        const points = (body.data?.attributes?.ohlcv_list ?? [])
+          .map(([timestamp, , , , close]) => ({ timestamp, price: close }))
+          .filter((point) => point.timestamp >= sinceSeconds)
+          .sort((a, b) => a.timestamp - b.timestamp)
+        if (points.length > 0) return points
+        throw new Error('No CoinGecko history points')
+      })
+    } catch {
+      const price = FALLBACK_PRICES[mint] ?? 1
+      const start = Math.max(sinceSeconds, Math.floor(Date.now() / 1000) - 24 * 60 * 60)
+      return [
+        { timestamp: start, price },
+        { timestamp: Math.floor(Date.now() / 1000), price },
+      ]
+    }
+  }
+}
