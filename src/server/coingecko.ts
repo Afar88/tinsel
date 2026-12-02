@@ -120,13 +120,14 @@ export class CoinGeckoService {
         }
       })
     } catch {
+      const fallback = await fallbackPricesFromJupiter([mint])
       return {
         mint,
         name: local?.name ?? 'Unknown asset',
         symbol: local?.symbol ?? 'TOKEN',
         decimals: local?.decimals ?? 6,
         imageUrl: null,
-        priceUsd: FALLBACK_PRICES[mint] ?? null,
+        priceUsd: fallback[0]?.priceUsd ?? FALLBACK_PRICES[mint] ?? null,
         description: local?.plainEnglish ?? 'A token on Solana.',
         attribution: 'Data by CoinGecko API',
       }
@@ -150,7 +151,8 @@ export class CoinGeckoService {
         throw new Error('No CoinGecko history points')
       })
     } catch {
-      const price = FALLBACK_PRICES[mint] ?? 1
+      const fallback = await fallbackPricesFromJupiter([mint])
+      const price = fallback[0]?.priceUsd ?? FALLBACK_PRICES[mint] ?? 1
       const start = Math.max(sinceSeconds, Math.floor(Date.now() / 1000) - 24 * 60 * 60)
       return [
         { timestamp: start, price },
