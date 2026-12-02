@@ -109,7 +109,7 @@ app.get('*', (request, response, next) => {
   const html = renderIndex(origin)
   const giftMatch = request.path.match(/^\/g\/([A-Za-z0-9_-]+)\/?$/)
   if (!giftMatch) {
-    response.type('html').send(html)
+    response.status(request.path === '/' || request.path === '/demo' ? 200 : 404).type('html').send(html)
     return
   }
   try {

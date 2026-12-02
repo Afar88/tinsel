@@ -6,15 +6,23 @@ Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps tra
 
 ## How to test in 2 minutes
 
-Live site: https://tinsel.onrender.com
+Live site: https://tinsel.onrender.com  
+**Start here — no wallet or money needed:** https://tinsel.onrender.com/demo
 
 What to click:
 
-1. Open the live site and connect Phantom or Solflare on Solana mainnet.
+1. Open the sample gift link above.
+2. Tap the card to unwrap the pretend $5 Apple stock gift.
+3. Read the “You received” card and the real CoinGecko price-history chart.
+4. Click “See what claiming does”; it explains the real claim flow without touching a wallet, keys, funds, or the blockchain.
+
+To test a real send after the demo:
+
+1. Open the live home page and connect Phantom or Solflare on Solana mainnet. You need a few USDC; receivers need nothing before unwrapping.
 2. Pick $1–$50 and choose USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG.
-3. Approve the USDC funding transaction. Tinsel uses Jupiter to swap into the chosen asset when needed.
+3. Approve the USDC funding transaction. Tinsel uses Jupiter behind the scenes to swap into the chosen asset when needed.
 4. Copy the generated link and open it in a fresh browser/profile.
-5. Tap the card to unwrap it, read the “You received” card and price-history chart, choose a country for stock/gold, then claim to a wallet or pasted Solana address.
+5. Tap the card to unwrap it, choose a country for stock/gold, then claim to a wallet or pasted Solana address.
 6. Open the Solscan transaction link shown after the claim.
 
 ## What Tinsel does
@@ -126,7 +134,7 @@ See `.env.example`. Never commit real API keys, wallet keys, or secret key mater
 - start: `npm start`
 - health check: `/api/health`
 
-Set `COINGECKO_API_KEY` in the Render dashboard. The server tries the demo API first and automatically retries Pro keys against CoinGecko’s Pro API; `COINGECKO_API_BASE` is only needed for a custom endpoint.
+Set `COINGECKO_API_KEY` in the Render dashboard. This deployment uses `COINGECKO_API_BASE=https://pro-api.coingecko.com/api/v3` for an Analyst/Pro key; the server can also retry Pro keys automatically if the demo base is configured.
 
 ## Tests
 
@@ -147,9 +155,10 @@ The test suite covers:
 
 ## Screenshots
 
-![Send flow](docs/screenshots/send-flow.jpg)
-![Tap to unwrap](docs/screenshots/tap-to-unwrap.jpg)
-![Claim flow](docs/screenshots/claim-flow.jpg)
+![Mobile home page with sample gift button](docs/screenshots/home-phone.jpg)
+![Mobile send form with asset logos and sparkline](docs/screenshots/send-form-phone.jpg)
+![Phone-sized sample gift unwrap card](docs/screenshots/demo-wrap-phone.jpg)
+![Opened sample gift with real CoinGecko chart](docs/screenshots/demo-open-phone.jpg)
 
 ## Security notes
 

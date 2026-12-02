@@ -33,7 +33,7 @@ export const ASSETS: GiftAsset[] = [
     decimals: 9,
     kind: 'crypto',
     tokenProgram: 'native',
-    plainEnglish: 'The native coin of the Solana network. It is used to pay network fees and its price can move up or down quickly.',
+    plainEnglish: 'The coin that powers Solana. It pays for activity on the network, and its price can move up or down quickly.',
   },
   {
     symbol: 'BONK',
@@ -51,7 +51,7 @@ export const ASSETS: GiftAsset[] = [
     decimals: 6,
     kind: 'crypto',
     tokenProgram: 'spl-token',
-    plainEnglish: 'The token of Jupiter, a widely used Solana trading app. Its price can move up or down.',
+    plainEnglish: 'The token of Jupiter, a widely used Solana exchange. Its price can move up or down.',
   },
   {
     symbol: 'TSLAx',
@@ -61,7 +61,7 @@ export const ASSETS: GiftAsset[] = [
     kind: 'stock',
     tokenProgram: 'token-2022',
     issuer: 'Backed xStocks',
-    plainEnglish: 'A tokenized tracker for Tesla stock issued by Backed as part of xStocks. It is designed to follow Tesla’s share price, but it is a crypto token, not a brokerage account share.',
+    plainEnglish: 'A digital token designed to follow Tesla’s share price. It is issued by Backed, but it is not the same as owning Tesla stock in a brokerage account.',
   },
   {
     symbol: 'AAPLx',
@@ -71,7 +71,7 @@ export const ASSETS: GiftAsset[] = [
     kind: 'stock',
     tokenProgram: 'token-2022',
     issuer: 'Backed xStocks',
-    plainEnglish: 'A tokenized tracker for Apple stock issued by Backed as part of xStocks. It is designed to follow Apple’s share price, but it is a crypto token, not a brokerage account share.',
+    plainEnglish: 'A digital token designed to follow Apple’s share price. It is issued by Backed, but it is not the same as owning Apple stock in a brokerage account.',
   },
   {
     symbol: 'NVDAx',
@@ -81,7 +81,7 @@ export const ASSETS: GiftAsset[] = [
     kind: 'stock',
     tokenProgram: 'token-2022',
     issuer: 'Backed xStocks',
-    plainEnglish: 'A tokenized tracker for NVIDIA stock issued by Backed as part of xStocks. It is designed to follow NVIDIA’s share price, but it is a crypto token, not a brokerage account share.',
+    plainEnglish: 'A digital token designed to follow NVIDIA’s share price. It is issued by Backed, but it is not the same as owning NVIDIA stock in a brokerage account.',
   },
   {
     symbol: 'PAXG',

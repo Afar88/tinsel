@@ -1,3 +1,4 @@
+import { clampGiftAmount, formatTokenAmount, formatUsd } from '../src/shared/format.js'
 import { describe, expect, it } from 'vitest'
 import { getAsset } from '../src/shared/assets'
 import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
@@ -88,5 +89,20 @@ describe('claim and reclaim timing', () => {
 
   it('does not reclaim an already empty gift', () => {
     expect(decideGiftAction({ assetSymbol: 'USDC', sentAtMs: sentAt, claimed: true }, reclaimAvailableAt(sentAt))).toBe('empty')
+  })
+})
+
+describe('gift formatting and amount bounds', () => {
+  it('clamps send amounts to the supported range', () => {
+    expect(clampGiftAmount(100)).toBe(50)
+    expect(clampGiftAmount(0)).toBe(1)
+    expect(clampGiftAmount(Number.NaN)).toBe(1)
+    expect(clampGiftAmount(25)).toBe(25)
+  })
+
+  it('formats tiny prices and large token amounts readably', () => {
+    expect(formatUsd(0.0000214)).toBe('$0.0000214')
+    expect(formatUsd(352.621)).toBe('$352.62')
+    expect(formatTokenAmount(46_450_123.19768)).toBe('46.45M')
   })
 })
