@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
 import { WalletReadyState } from '@solana/wallet-adapter-base'
 import { getAsset } from '../shared/assets.js'
@@ -25,13 +26,14 @@ export function ToastHost() {
 }
 
 export function BottomSheet({ title, onClose, children, sample }: { title: string; onClose: () => void; children: ReactNode; sample?: boolean }) {
-  return (
+  return createPortal(
     <div className="sheet-backdrop" onClick={onClose}>
       <section className="panel sheet" onClick={(event) => event.stopPropagation()}>
         <div className="sheet-head"><h2>{title}</h2>{sample && <span className="status-pill">Sample</span>}<button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button></div>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

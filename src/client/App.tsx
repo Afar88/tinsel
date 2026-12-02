@@ -21,7 +21,7 @@ import {
 } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import { rememberReceivedGift } from './privyStorage'
-import { BottomSheet, ToastHost, WalletConnectSheet, WalletPanel } from './walletUi'
+import { BottomSheet, ToastHost, WalletConnectSheet, WalletPanel, toast } from './walletUi'
 import { PriceChart } from './PriceChart'
 import './App.css'
 
@@ -251,6 +251,58 @@ function NotFoundPage() {
   )
 }
 
+
+type SentGift = { url: string; gift: string; asset: string; usd: number; sentAt: number }
+
+function saveSentGift(gift: SentGift) {
+  try {
+    const existing = JSON.parse(localStorage.getItem('tinsel-sent') ?? '[]') as SentGift[]
+    localStorage.setItem('tinsel-sent', JSON.stringify([gift, ...existing].slice(0, 50)))
+  } catch {}
+}
+
+function SentPanel() {
+  const { connection } = useConnection()
+  const [items, setItems] = useState<(SentGift & { status?: string })[]>([])
+  const [shareItem, setShareItem] = useState<SentGift | null>(null)
+  useEffect(() => {
+    let stored: SentGift[] = []
+    try { stored = JSON.parse(localStorage.getItem('tinsel-sent') ?? '[]') } catch {}
+    setItems(stored)
+    Promise.all(stored.map(async (item) => {
+      try {
+        const holding = await getTokenHolding(connection, new PublicKey(item.gift), getAsset(item.asset))
+        return { ...item, status: holding.amount > 0n ? 'waiting' : 'claimed' }
+      } catch { return { ...item, status: 'waiting' } }
+    })).then(setItems)
+  }, [connection])
+  const copy = async (url: string) => { await navigator.clipboard.writeText(url); toast('Gift link copied.') }
+  return (
+    <section className="panel">
+      <div className="section-heading"><h2>Sent gifts</h2><span className="info-tip" title="These are gifts created in this browser. Other browsers cannot see them." tabIndex={0}>ⓘ</span></div>
+      {items.length === 0 ? <p className="plain-english">Gifts you create in this browser will appear here.</p> : (
+        <div className="sent-list">{items.map((item) => (
+          <article className="sent-row" key={item.gift}>
+            <span><strong>{money(item.usd)} · {item.asset}</strong><small>{item.status ?? 'checking'}</small></span>
+            <button type="button" className="secondary-action" onClick={() => void copy(item.url)}>Copy link</button>
+            <button type="button" className="secondary-action" onClick={() => setShareItem(item)}>Share</button>
+          </article>
+        ))}</div>
+      )}
+      {shareItem && <BottomSheet title="Share gift link" onClose={() => setShareItem(null)}>
+        <p className="plain-english">This link works like cash. Send it only to the person who should receive the gift.</p>
+        <input readOnly value={shareItem.url} onFocus={(event) => event.target.select()} />
+        <div className="share-row"><a href={`https://wa.me/?text=${encodeURIComponent(`I sent you a little gift: ${shareItem.url}`)}`} target="_blank" rel="noreferrer">WhatsApp</a><a href={`https://x.com/intent/post?text=${encodeURIComponent(`I sent you a little gift: ${shareItem.url}`)}`} target="_blank" rel="noreferrer">Post on X</a></div>
+      </BottomSheet>}
+    </section>
+  )
+}
+
+function MyGiftsInline() {
+  if (!import.meta.env.VITE_PRIVY_APP_ID) return <section className="panel"><h2>My gifts</h2><p className="plain-english">Receiver sign-in is not configured yet.</p></section>
+  return <section className="panel"><Suspense fallback={<p>Loading secure sign-in…</p>}><PrivyBoundary><MyGiftsPrivyPage /></PrivyBoundary></Suspense></section>
+}
+
 function SendPage() {
   const { connection } = useConnection()
   const wallet = useWallet()
@@ -268,6 +320,8 @@ function SendPage() {
   const [fundingSignature, setFundingSignature] = useState('')
   const [copied, setCopied] = useState(false)
   const [connectSheetOpen, setConnectSheetOpen] = useState(false)
+  const [tab, setTab] = useState<'home' | 'send' | 'my' | 'sent'>('home')
+  const [progress, setProgress] = useState<{ label: string; state: 'waiting' | 'active' | 'done' | 'stopped' }[] | null>(null)
 
   const asset = getAsset(assetSymbol)
   const validation = amount === null ? { valid: false, error: 'Pick a dollar amount.' } : validateSendAmount(amount)
@@ -286,6 +340,8 @@ function SendPage() {
       .catch(() => {})
     return () => { active = false }
   }, [asset.mint])
+
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }) }, [tab])
 
   const price = prices.find((quote) => quote.mint === asset.mint)?.priceUsd ?? null
   const estimatedTokens = amount === null ? null : estimateTokenAmount(amount, price)
@@ -316,6 +372,7 @@ function SendPage() {
     }
     try {
       const giftAmount = amount ?? 0
+      setProgress([{ label: 'Fund gift', state: 'active' }, { label: 'Swap asset', state: 'waiting' }, { label: 'Link ready', state: 'waiting' }])
       setBusy('Preparing your gift…')
       const giftKeypair = Keypair.generate()
       setBusy('Ask your wallet to fund the gift…')
@@ -323,10 +380,12 @@ function SendPage() {
       const signature = await wallet.sendTransaction(fundingTransaction, connection)
       await connection.confirmTransaction(signature, 'confirmed')
       setFundingSignature(signature)
+      setProgress((current) => current?.map((step, index) => index === 0 ? { ...step, state: 'done' } : index === 1 ? { ...step, state: asset.symbol === 'USDC' ? 'done' : 'active' } : step) ?? null)
 
       if (asset.symbol !== 'USDC') {
         setBusy(`Exchanging USDC into ${asset.symbol}…`)
         await executeJupiterSwap(connection, giftKeypair, USDC_MINT, asset.mint, usdToUsdcBaseUnits(giftAmount))
+        setProgress((current) => current?.map((step, index) => index === 1 ? { ...step, state: 'done' } : index === 2 ? { ...step, state: 'active' } : step) ?? null)
       }
 
       setBusy('Wrapping your link…')
@@ -340,9 +399,15 @@ function SendPage() {
         card,
         sender: wallet.publicKey.toBase58(),
       }
-      setGiftUrl(makeGiftUrl(window.location.origin, payload, secretFromKeypair(giftKeypair)))
+      const url = makeGiftUrl(window.location.origin, payload, secretFromKeypair(giftKeypair))
+      setGiftUrl(url)
+      saveSentGift({ url, gift: payload.gift, asset: payload.asset, usd: payload.usd, sentAt: payload.sentAt })
+      setProgress((current) => current?.map((step) => ({ ...step, state: 'done' })) ?? null)
+      toast('Your gift link is ready.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The gift could not be created.')
+      toast(cause instanceof Error ? cause.message : 'The gift could not be created.', 'error')
+      setProgress((current) => current?.map((step) => step.state === 'active' ? { ...step, state: 'stopped' } : step) ?? null)
     } finally {
       setBusy(null)
     }
@@ -355,119 +420,60 @@ function SendPage() {
 
   const selectedCard = CARD_DESIGNS.find((item) => item.id === card) ?? CARD_DESIGNS[0]
 
+  const sendDisabled = Boolean(busy) || (wallet.publicKey ? !validation.valid : false)
+  const openSend = () => setTab('send')
+
   return (
-    <main className="page-shell">
+    <main className="page-shell pocket-shell">
       <header className="compact-header">
         <a className="brand" href="/"><span className="brand-mark">✦</span><span><strong>Tinsel</strong><small>Gifts for people new to crypto</small></span></a>
         <span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>
       </header>
 
-      <WalletPanel onSendGift={() => document.getElementById('send-form')?.scrollIntoView({ behavior: 'smooth' })} />
+      {tab === 'home' && <>
+        <WalletPanel onSendGift={openSend} />
+        {!wallet.publicKey && <section className="panel sample-panel"><div className="section-heading"><h2>Sample</h2><span className="status-pill">Free demo</span></div><p className="plain-english">Unwrap a pretend $5 Apple stock gift with the real price chart. No wallet, money, or keys.</p><a className="primary-action sample-action" href="/demo">Try a sample gift</a></section>}
+        <section className="panel how-panel"><div className="section-heading"><h2>How it works</h2></div><div className="how-strip"><article className="how-step"><span>01</span><strong>Pick a gift</strong><small>Choose crypto, stock, or gold.</small></article><article className="how-step"><span>02</span><strong>Share the link</strong><small>Send it in WhatsApp, X, or anywhere.</small></article><article className="how-step"><span>03</span><strong>Friend unwraps and claims</strong><small>No wallet or crypto needed first.</small></article></div></section>
+      </>}
 
-      <section className="hero-grid">
-        <div className="hero-copy">
-          <p className="eyebrow">Solana gifts for people who have never owned crypto</p>
-          <h1>Send a little stock, gold, or crypto like a holiday card.</h1>
-          <p className="hero-subcopy">Made for people new to crypto. Your friend needs no wallet, no app and no crypto to unwrap a gift.</p>
-          <p className="hero-text">Pay a few dollars. Tinsel handles the exchange behind the scenes and gives you a private link to send anywhere.</p>
-          <div className="trust-row">
-            <span>$1–$50 gifts</span><span>Receivers pay nothing</span><span>Real gifts on Solana</span>
-          </div>
-          <div className="hero-actions">
-            <a className="sample-action" href="/demo">Try a sample gift</a>
-            <span>No wallet needed for the demo</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="builder-grid" id="send-form">
-        <div className="panel">
-          <div className="step-label">1 · Pick the gift</div>
-          <label className="field-label amount-label">Amount
-            <div className="amount-row">
-              <span>$</span>
-              <input type="number" min="1" max="50" step="0.01" value={amount ?? ''} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" />
-              <input type="range" min="1" max="50" step="0.01" value={amount ?? 5} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" />
-            </div>
-          </label>
-          <div className="quick-picks" aria-label="Quick gift amounts">
-            {[1, 5, 10, 25, 50].map((quickAmount) => <button key={quickAmount} type="button" className={amount === quickAmount ? 'quick-pick selected' : 'quick-pick'} onClick={() => updateAmount(String(quickAmount))}>${quickAmount}</button>)}
-          </div>
-          {amountNotice && <p className="fallback-note amount-note">{amountNotice}</p>}
-          <div className="field-stack">
-            <label className="field-label"><span className="label-line">Gift <InfoTip text="A tokenized stock is a digital token designed to follow a company’s share price. It is not the same as a brokerage account share." /></span>
-              <AssetDropdown value={assetSymbol} prices={prices} assetInfos={assetInfos} onChange={setAssetSymbol} />
+      {tab === 'send' && <>
+        <WalletPanel onSendGift={() => document.getElementById('send-form')?.scrollIntoView({ behavior: 'smooth' })} />
+        <section className="builder-grid" id="send-form">
+          <div className="panel">
+            <div className="step-label">Gift</div>
+            <label className="field-label amount-label">Amount
+              <div className="amount-row"><span>$</span><input type="number" min="1" max="50" step="0.01" value={amount ?? ''} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" /><input type="range" min="1" max="50" step="0.01" value={amount ?? 5} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" /></div>
             </label>
+            <div className="quick-picks">{[1,5,10,25,50].map((quickAmount) => <button key={quickAmount} type="button" className={amount === quickAmount ? 'quick-pick selected' : 'quick-pick'} onClick={() => updateAmount(String(quickAmount))}>${quickAmount}</button>)}</div>
+            {amountNotice && <p className="fallback-note amount-note">{amountNotice}</p>}
+            <label className="field-label"><span className="label-line">Gift <InfoTip text="A tokenized stock is a digital token designed to follow a company’s share price." /></span><AssetDropdown value={assetSymbol} prices={prices} assetInfos={assetInfos} onChange={setAssetSymbol} /></label>
+            <Attribution />
           </div>
-          <Attribution />
-          {prices.some((quote) => quote.source === 'fallback') && <p className="small-print">Live CoinGecko pricing is temporarily unavailable, so these prices are approximate.</p>}
-        </div>
-
-        <div className="panel">
-          <div className="step-label">2 · Make it personal</div>
-          <label className="field-label">Card design
-            <CardDesignDropdown value={card} onChange={setCard} />
-          </label>
-          <label className="note-label"><span className="label-line">Short note <InfoTip text="If the gift is claimed, public claim metadata may include this note so the receiver can see it again in My gifts." /></span>
-            <textarea maxLength={160} value={note} onChange={(event) => setNote(event.target.value)} placeholder={`Happy holidays — your first little piece of ${asset.name.replace(' xStock', '')}.`} />
-          </label>
-          <div className="quote-box">
-            <span>Estimated gift amount <InfoTip text="This is an estimate from the live price. The final amount can move slightly when the exchange happens." /></span>
-            <div className="quote-main-row">
-              <strong>{amount === null ? 'Pick an amount first' : estimatedTokens ? `about ${tokenAmountText(estimatedTokens)} ${asset.symbol}` : 'Loading live price…'}</strong>
-              <Sparkline points={sparkPoints} />
-            </div>
-            <small>We handle the exchange and network costs after approval. <InfoTip text="The receiver pays nothing. Tinsel includes the small Solana network costs needed for them to claim." /></small>
-          </div>
-          <button className="primary-action" type="button" disabled={Boolean(busy) || (wallet.publicKey ? !validation.valid : false)} onClick={() => wallet.publicKey ? void createGift() : setConnectSheetOpen(true)}>
-            {busy ?? (wallet.publicKey ? (amount === null ? 'Pick an amount' : `Create ${money(amount)} gift`) : 'Connect wallet')}
-          </button>
-          {!wallet.publicKey && <p className="small-print">Connect a wallet to create this gift.</p>}
-          {error && <p className="form-error">{error}</p>}
-
-          <div className="form-preview-wrap">
-            <h3>Preview: what your friend will see</h3>
-            <div className="preview-card form-preview" style={{ '--card-a': selectedCard.colors[0], '--card-b': selectedCard.colors[1] } as CSSProperties}>
-              <TinselFall active />
-              <div className="preview-inner">
-                <span className="preview-kicker">A gift for your friend</span>
-                <strong>{amount === null ? 'Pick an amount to preview it' : `${money(amount)} of ${friendlyAssetName(asset)}`}</strong>
-                <p>{note || 'A small something to unwrap.'}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {giftUrl && (
-        <section className="link-panel">
-          <div>
-            <p className="eyebrow">Ready to send</p>
-            <h2>Your gift link works like cash.</h2>
-            <p>Anyone who opens it can claim the money. Send it only to the person you mean to receive it. If it is not claimed after 7 days, you can use the same link to reclaim it.</p>
-          </div>
-          <div className="copy-row">
-            <input readOnly value={giftUrl} onFocus={(event) => event.target.select()} />
-            <button type="button" onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
-          </div>
-          <div className="share-row">
-            <a href={`https://wa.me/?text=${encodeURIComponent(`I sent you a little gift: ${giftUrl}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
-            <a href={`https://x.com/intent/post?text=${encodeURIComponent(`I sent you a little gift: ${giftUrl}`)}`} target="_blank" rel="noreferrer">Post on X</a>
-            {fundingSignature && <a href={explorerTxUrl(fundingSignature)} target="_blank" rel="noreferrer">View payment</a>}
+          <div className="panel">
+            <div className="step-label">Make it personal</div>
+            <label className="field-label">Card design<CardDesignDropdown value={card} onChange={setCard} /></label>
+            <label className="note-label"><span className="label-line">Note <InfoTip text="If the gift is claimed, public claim metadata may include this note." /></span><textarea maxLength={160} value={note} onChange={(event) => setNote(event.target.value)} placeholder={`Happy holidays — your first little piece of ${asset.name.replace(' xStock', '')}.`} /></label>
+            <div className="quote-box"><span>Estimated gift amount <InfoTip text="This is an estimate from the live price. The receiver pays nothing." /></span><div className="quote-main-row"><strong>{amount === null ? 'Pick an amount first' : estimatedTokens ? `about ${tokenAmountText(estimatedTokens)} ${asset.symbol}` : 'Loading live price…'}</strong><Sparkline points={sparkPoints} /></div></div>
+            <button className="primary-action" type="button" disabled={sendDisabled} onClick={() => wallet.publicKey ? void createGift() : setConnectSheetOpen(true)}>{busy ?? (wallet.publicKey ? (amount === null ? 'Pick an amount' : `Create ${money(amount)} gift`) : 'Connect wallet')}</button>
+            {!wallet.publicKey && <p className="small-print">Connect a wallet to create this gift.</p>}
+            {error && <p className="form-error">{error}</p>}
+            <div className="form-preview-wrap"><h3>Preview: what your friend will see</h3><div className="preview-card form-preview" style={{ '--card-a': selectedCard.colors[0], '--card-b': selectedCard.colors[1] } as CSSProperties}><TinselFall active /><div className="preview-inner"><span className="preview-kicker">A gift for your friend</span><strong>{amount === null ? 'Pick an amount to preview it' : `${money(amount)} of ${friendlyAssetName(asset)}`}</strong><p>{note || 'A small something to unwrap.'}</p></div></div></div>
           </div>
         </section>
-      )}
+      </>}
 
-      <section className="explainer">
-        <h2>How it stays simple</h2>
-        <div className="explainer-grid">
-          <article><strong>No setup before unwrapping</strong><span>They open the link, tap the card, and learn what they received in plain English.</span></article>
-          <article><strong>Private by design</strong><span>The secret part of the gift never reaches Tinsel’s server. Treat the complete link like cash.</span></article>
-          <article><strong>Clear value</strong><span>Live market data shows what the gift is worth now and how it changed since it was sent.</span></article>
-        </div>
-      </section>
+      {tab === 'my' && <MyGiftsInline />}
+      {tab === 'sent' && <SentPanel />}
+
+      {giftUrl && <BottomSheet title="Share gift link" onClose={() => setGiftUrl('')}>
+        <p className="plain-english">Your gift link works like cash. Anyone who opens it can claim the money.</p>
+        <input readOnly value={giftUrl} onFocus={(event) => event.target.select()} />
+        <div className="share-row"><button type="button" onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button><a href={`https://wa.me/?text=${encodeURIComponent(`I sent you a little gift: ${giftUrl}`)}`} target="_blank" rel="noreferrer">WhatsApp</a><a href={`https://x.com/intent/post?text=${encodeURIComponent(`I sent you a little gift: ${giftUrl}`)}`} target="_blank" rel="noreferrer">Post on X</a>{fundingSignature && <a href={explorerTxUrl(fundingSignature)} target="_blank" rel="noreferrer">View payment</a>}</div>
+      </BottomSheet>}
+      {progress && <section className="panel progress-sheet"><div className="sheet-head"><h2>Creating gift</h2><button type="button" className="sheet-close" onClick={() => setProgress(null)}>×</button></div>{progress.map((step, index) => <div className={`progress-step ${step.state}`} key={step.label}><span>{step.state === 'done' ? '✓' : index + 1}</span><strong>{step.label}</strong><small>{step.state === 'active' ? 'Working' : step.state}</small></div>)}</section>}
       {connectSheetOpen && <WalletConnectSheet onClose={() => setConnectSheetOpen(false)} />}
       <ToastHost />
+      <nav className="tabbar" aria-label="Tinsel sections">{([['home','⌂','Home'],['send','✦','Send'],['my','♡','My gifts'],['sent','↗','Sent']] as const).map(([id,icon,label]) => <button key={id} type="button" className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}><span className="tab-icon">{icon}</span>{label}</button>)}</nav>
       <Footer />
     </main>
   )

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLogin, usePrivy } from '@privy-io/react-auth'
 import { useCreateWallet, useExportWallet, useWallets } from '@privy-io/react-auth/solana'
 import { useConnection } from '@solana/wallet-adapter-react'
+import { BottomSheet } from './walletUi'
 import { PublicKey } from '@solana/web3.js'
 import bs58 from 'bs58'
 import { ASSETS, getAsset } from '../shared/assets'
@@ -134,6 +135,7 @@ export function MyGiftsPrivyPage() {
   const inApp = useMemo(usesInAppBrowser, [])
   const embedded = embeddedWallet(wallets)
   const [gifts, setGifts] = useState<StoredGift[]>([])
+  const [exportOpen, setExportOpen] = useState(false)
 
   useEffect(() => {
     if (!embedded?.address) return
@@ -186,9 +188,14 @@ export function MyGiftsPrivyPage() {
           <p className="attribution">Data by CoinGecko API</p>
           <div className="export-box">
             <strong>Move to Phantom</strong>
-            <p>This shows your private key. Never share it. Only paste it into Phantom. <a href="https://help.phantom.com/articles/import-your-privy-fomo-pump-fun-wallet-into-phantom-41408635409683" target="_blank" rel="noreferrer">Phantom’s import guide</a></p>
-            <button type="button" className="secondary-action" onClick={() => exportWallet({ address: embedded.address })}>Move to Phantom</button>
+            <p>Use Phantom’s import flow when you are ready to control this wallet in the Phantom app.</p>
+            <button type="button" className="secondary-action" onClick={() => setExportOpen(true)}>Move to Phantom</button>
           </div>
+          {exportOpen && <BottomSheet title="Move to Phantom" onClose={() => setExportOpen(false)}>
+            <p className="plain-english"><strong>This shows your private key. Never share it. Only paste it into Phantom.</strong></p>
+            <p className="plain-english"><a href="https://help.phantom.com/articles/import-your-privy-fomo-pump-fun-wallet-into-phantom-41408635409683" target="_blank" rel="noreferrer">Open Phantom’s import guide</a></p>
+            <button type="button" className="primary-action" onClick={() => { setExportOpen(false); exportWallet({ address: embedded.address }) }}>I understand, show my key</button>
+          </BottomSheet>}
         </>
       )}
     </div>
