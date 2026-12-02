@@ -59,7 +59,7 @@ The browser never calls CoinGecko directly. It calls Tinsel’s server endpoints
 - `GET /api/assets/:mint`
 - `GET /api/history/:mint?since=...`
 
-The server reads `COINGECKO_API_KEY` from environment variables and sends it in the correct CoinGecko authentication header. The key is never shipped to the browser. Without a key, local development falls back to a small static price table so tests and offline development still run; production should always configure the real key.
+The server reads `COINGECKO_API_KEY` from environment variables and sends it in the correct CoinGecko authentication header. The key is never shipped to the browser. Without a key, local development uses a best-effort Jupiter-priced fallback so tests and offline development still run; production should always configure the real CoinGecko key.
 
 ## How Solana is used
 

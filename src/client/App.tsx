@@ -209,6 +209,7 @@ function SendPage() {
             ))}
           </div>
           <Attribution />
+          {prices.some((quote) => quote.source === 'fallback') && <p className="small-print">CoinGecko key is not configured on this deployment, so prices are a best-effort fallback.</p>}
         </div>
 
         <div className="panel">

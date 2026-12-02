@@ -19,6 +19,34 @@ function cacheKey(parts: unknown[]): string {
   return JSON.stringify(parts)
 }
 
+async function fallbackPricesFromJupiter(mints: string[]): Promise<PriceQuote[]> {
+  return Promise.all(mints.map(async (mint) => {
+    const local = assetByMint.get(mint)
+    if (!local) return { mint, priceUsd: FALLBACK_PRICES[mint] ?? null, change24h: null, source: 'fallback' as const }
+    if (mint === 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v') {
+      return { mint, priceUsd: 1, change24h: null, source: 'fallback' as const }
+    }
+    try {
+      const amount = 10_000_000
+      const params = new URLSearchParams({
+        inputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        outputMint: mint,
+        amount: String(amount),
+        slippageBps: '100',
+        restrictIntermediateTokens: 'true',
+      })
+      const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`)
+      if (!response.ok) throw new Error('Jupiter fallback quote failed')
+      const quote = await response.json() as { outAmount?: string }
+      const outputUnits = Number(quote.outAmount ?? 0) / 10 ** local.decimals
+      const priceUsd = outputUnits > 0 ? 10 / outputUnits : FALLBACK_PRICES[mint] ?? null
+      return { mint, priceUsd, change24h: null, source: 'fallback' as const }
+    } catch {
+      return { mint, priceUsd: FALLBACK_PRICES[mint] ?? null, change24h: null, source: 'fallback' as const }
+    }
+  }))
+}
+
 export class CoinGeckoService {
   private readonly apiKey = process.env.COINGECKO_API_KEY ?? ''
   private readonly baseUrl = process.env.COINGECKO_API_BASE ?? DEFAULT_BASE_URL
@@ -63,12 +91,7 @@ export class CoinGeckoService {
         }))
       })
     } catch {
-      return unique.map((mint) => ({
-        mint,
-        priceUsd: FALLBACK_PRICES[mint] ?? null,
-        change24h: null,
-        source: 'fallback' as const,
-      }))
+      return fallbackPricesFromJupiter(unique)
     }
   }
 
