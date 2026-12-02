@@ -437,7 +437,6 @@ function SendPage() {
       </>}
 
       {tab === 'send' && <>
-        <WalletPanel onSendGift={() => document.getElementById('send-form')?.scrollIntoView({ behavior: 'smooth' })} />
         <section className="builder-grid" id="send-form">
           <div className="panel">
             <div className="step-label">Gift</div>

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
 import { WalletReadyState } from '@solana/wallet-adapter-base'
+import { Connection, PublicKey } from '@solana/web3.js'
 import { getAsset } from '../shared/assets.js'
 import { formatTokenAmount } from '../shared/format.js'
-import { baseUnitsToUi, getTokenHolding } from '../shared/solana'
 
 export function toast(message: string, kind: 'success' | 'error' = 'success') {
   window.dispatchEvent(new CustomEvent('tinsel-toast', { detail: { message, kind } }))
@@ -94,6 +94,30 @@ export function WalletConnectSheet({ onClose }: { onClose: () => void }) {
   )
 }
 
+const BALANCE_FALLBACK_RPCS = ['https://solana-rpc.publicnode.com', 'https://solana.api.onfinality.io/public']
+
+async function withBalanceRpc<T>(connection: Connection, read: (rpc: Connection) => Promise<T>): Promise<T> {
+  const endpoints = [connection.rpcEndpoint, ...BALANCE_FALLBACK_RPCS].filter((endpoint, index, all) => all.indexOf(endpoint) === index)
+  let lastError: unknown = null
+  for (const endpoint of endpoints) {
+    try {
+      const rpc = endpoint === connection.rpcEndpoint ? connection : new Connection(endpoint, 'confirmed')
+      return await read(rpc)
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Balance service unavailable')
+}
+
+async function readUsdcBalance(connection: Connection, owner: PublicKey): Promise<number> {
+  const usdcMint = new PublicKey(getAsset('USDC').mint)
+  const accounts = await connection.getParsedTokenAccountsByOwner(owner, { mint: usdcMint })
+  const data = accounts.value[0]?.account.data
+  if (data && 'parsed' in data) return data.parsed.info.tokenAmount.uiAmount ?? 0
+  return 0
+}
+
 export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
   const { connection } = useConnection()
   const wallet = useWallet()
@@ -101,23 +125,31 @@ export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
   const [copied, setCopied] = useState(false)
   const [sol, setSol] = useState<number | null>(null)
   const [usdc, setUsdc] = useState<number | null>(null)
+  const [balanceNote, setBalanceNote] = useState('')
   const address = wallet.publicKey?.toBase58() ?? ''
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (notify = false) => {
     if (!wallet.publicKey) return
-    try {
-      const [solLamports, usdcHolding] = await Promise.all([
-        connection.getBalance(wallet.publicKey),
-        getTokenHolding(connection, wallet.publicKey, getAsset('USDC')),
-      ])
-      setSol(solLamports / 1e9)
-      setUsdc(baseUnitsToUi(usdcHolding.amount, 6))
-    } catch {
-      toast('Balances could not be refreshed.', 'error')
+    const owner = wallet.publicKey
+    const [solResult, usdcResult] = await Promise.allSettled([
+      withBalanceRpc(connection, (rpc) => rpc.getBalance(owner, 'confirmed')),
+      withBalanceRpc(connection, (rpc) => readUsdcBalance(rpc, owner)),
+    ])
+    let failures = 0
+    if (solResult.status === 'fulfilled') setSol(solResult.value / 1e9)
+    else failures += 1
+    if (usdcResult.status === 'fulfilled') setUsdc(usdcResult.value)
+    else failures += 1
+
+    if (failures === 0) setBalanceNote('')
+    else if (failures === 1) setBalanceNote('One balance is still refreshing. Try Refresh again.')
+    else {
+      setBalanceNote('Balances are slow right now. Try Refresh again.')
+      if (notify) toast('Balances could not be refreshed.', 'error')
     }
   }, [connection, wallet.publicKey])
 
-  useEffect(() => { setSol(null); setUsdc(null); if (wallet.publicKey) void refresh() }, [wallet.publicKey, refresh])
+  useEffect(() => { setSol(null); setUsdc(null); setBalanceNote(''); if (wallet.publicKey) void refresh(false) }, [wallet.publicKey, refresh])
 
   const copy = async () => {
     await navigator.clipboard.writeText(address)
@@ -140,10 +172,11 @@ export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
             <div className="balance-tile"><span>SOL <span className="info-tip" title="A tiny bit of SOL pays network fees" tabIndex={0}>ⓘ</span></span><strong>{sol === null ? '—' : formatTokenAmount(sol)}</strong></div>
           </div>
           {usdc === 0 && <p className="fallback-note">Add a few USDC to send a gift.</p>}
+          {balanceNote && <p className="small-print">{balanceNote}</p>}
           <p className="wallet-line"><code>{address.slice(0, 4)}…{address.slice(-4)}</code><button type="button" className="copy-chip" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></p>
           <div className="action-row">
             <button type="button" className="primary-action" onClick={onSendGift}>Send a gift</button>
-            <button type="button" className="secondary-action" onClick={() => void refresh()}>Refresh</button>
+            <button type="button" className="secondary-action" onClick={() => void refresh(true)}>Refresh</button>
           </div>
           <button type="button" className="text-button disconnect-link" onClick={() => void wallet.disconnect()}>Disconnect</button>
         </>
