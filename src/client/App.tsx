@@ -5,7 +5,7 @@ import { Keypair, PublicKey } from '@solana/web3.js'
 import { ASSETS, USDC_MINT, getAsset, requiresCountryCheck } from '../shared/assets.js'
 import { buildClaimPlan, validateSendAmount } from '../shared/claim'
 import { canReclaim, reclaimAvailableAt } from '../shared/compliance'
-import { encodePayload, makeGiftUrl, parseGiftPath, parseSecretFragment, type GiftPublicPayload } from '../shared/gift.js'
+import { makeGiftUrl, parseGiftPath, parseSecretFragment, type GiftPublicPayload } from '../shared/gift.js'
 import type { AssetInfo, PricePoint, PriceQuote } from '../shared/market.js'
 import {
   ESTIMATED_GIFT_SOL_LAMPORTS,
@@ -419,7 +419,10 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
         <section className="unwrap-grid">
           <div className="panel gift-summary">
             <p className="eyebrow">You received</p>
-            <h1>{money(payload.usd)} of {assetInfo?.name ?? asset.name}</h1>
+            <div className="asset-title-row">
+              {assetInfo?.imageUrl && <img src={assetInfo.imageUrl} alt="" className="asset-logo" />}
+              <h1>{money(payload.usd)} of {assetInfo?.name ?? asset.name}</h1>
+            </div>
             <p className="plain-english">{assetInfo?.description ?? asset.plainEnglish}</p>
             <div className="holding-row">
               <span>Current gift balance</span>
@@ -435,6 +438,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
 
           <div className="panel">
             <PriceChart points={points} amount={estimatedChartAmount} />
+            <Attribution />
           </div>
 
           <div className="panel claim-panel">

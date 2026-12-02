@@ -364,6 +364,21 @@ textarea { min-height: 108px; resize: vertical; }
   font-size: clamp(2.35rem, 6vw, 4.3rem);
 }
 
+.asset-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.asset-logo {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  margin-top: 7px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
 .plain-english {
   color: #c8d8cd;
   font-size: 1.02rem;

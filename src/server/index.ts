@@ -1,6 +1,7 @@
 import compression from 'compression'
 import express from 'express'
 import path from 'node:path'
+import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { ASSETS } from '../shared/assets.js'
 import { decodePayload } from '../shared/gift.js'
@@ -72,11 +73,11 @@ app.get('/api/actions/gift/:payload', (request, response) => {
     response.set(actionHeaders).json({
       icon: `${origin}/tinsel-card.svg`,
       title: `Unwrap a $${payload.usd} ${payload.asset} gift`,
-      description: payload.note ? `“${payload.note}” Open Tinsel to unwrap this Solana gift securely.` : 'Open Tinsel to unwrap this Solana gift securely.',
+      description: payload.note ? `“${payload.note}” This preview is a Solana Action; use the original complete Tinsel link to unwrap and claim securely.` : 'This preview is a Solana Action; use the original complete Tinsel link to unwrap and claim securely.',
       label: 'Unwrap gift',
       links: {
         actions: [
-          { label: 'Unwrap this gift', href: openUrl },
+          { type: 'external-link', label: 'Open the original gift link to unwrap', href: openUrl },
         ],
       },
     })
@@ -99,7 +100,20 @@ app.get('*', (request, response, next) => {
     next()
     return
   }
-  response.sendFile(indexPath)
+  const giftMatch = request.path.match(/^\/g\/([A-Za-z0-9_-]+)\/?$/)
+  if (!giftMatch) {
+    response.sendFile(indexPath)
+    return
+  }
+  try {
+    const payload = decodePayload(giftMatch[1])
+    const html = fs.readFileSync(indexPath, 'utf8')
+      .replace('Tinsel — crypto gifts anyone can unwrap', `You received a $${payload.usd} ${payload.asset} gift — Tinsel`)
+      .replaceAll('Send a small gift of crypto, tokenized stock, or tokenized gold as a link on Solana.', `Tap to unwrap a $${payload.usd} ${payload.asset} gift on Solana.`)
+    response.type('html').send(html)
+  } catch {
+    response.sendFile(indexPath)
+  }
 })
 
 app.use((_request, response) => {

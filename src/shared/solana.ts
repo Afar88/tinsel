@@ -19,7 +19,7 @@ import {
 } from '@solana/web3.js'
 import bs58 from 'bs58'
 import type { GiftAsset } from './assets.js'
-import { USDC_MINT, assetByMint, assetBySymbol, getAsset } from './assets.js'
+import { USDC_MINT, assetByMint, assetBySymbol } from './assets.js'
 
 
 function base64ToBytes(value: string): Uint8Array {
@@ -73,7 +73,6 @@ export async function buildFundingTransaction(
   assetSymbol: string,
   usdAmount: number,
 ): Promise<VersionedTransaction> {
-  const asset = getAsset(assetSymbol)
   const usdcMint = new PublicKey(USDC_MINT)
   const senderUsdcAta = ataFor(usdcMint, sender, TOKEN_PROGRAM_ID)
   const giftUsdcAta = ataFor(usdcMint, gift, TOKEN_PROGRAM_ID)

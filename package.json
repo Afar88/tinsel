@@ -11,7 +11,8 @@
     "build": "tsc -b tsconfig.app.json tsconfig.server.json && vite build",
     "start": "NODE_ENV=production node dist-server/server/index.js",
     "test": "vitest run",
-    "lint": "oxlint src tests"
+    "lint": "oxlint src tests",
+    "judge:gifts": "tsx scripts/create-judge-gifts.ts"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.13",
