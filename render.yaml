@@ -12,6 +12,6 @@ services:
       - key: COINGECKO_API_KEY
         sync: false
       - key: COINGECKO_API_BASE
-        value: https://api.coingecko.com/api/v3
+        value: https://pro-api.coingecko.com/api/v3
       - key: VITE_SOLANA_RPC_URL
         value: https://api.mainnet-beta.solana.com
