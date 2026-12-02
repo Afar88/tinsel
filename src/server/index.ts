@@ -14,6 +14,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 const clientDist = path.resolve(dirname, '../../dist')
 
 app.disable('x-powered-by')
+app.set('trust proxy', 1)
 app.use(compression())
 app.use(express.json({ limit: '64kb' }))
 
