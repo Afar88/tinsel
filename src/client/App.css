@@ -727,6 +727,9 @@ textarea { min-height: 108px; resize: vertical; }
 .status-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 5px 10px; background: rgba(255,255,255,.06); color: #dfe6f5; font-size: .75rem; font-weight: 750; white-space: nowrap; }
 .status-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #8c98ad; }
 .status-pill.connected::before { background: #39d98a; box-shadow: 0 0 0 3px rgba(57,217,138,.15); }
+.compact-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.header-disconnect { border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 5px 9px; color: #dce9df; background: rgba(255,255,255,.06); font-size: .72rem; font-weight: 800; }
+.header-disconnect:hover { border-color: rgba(57,217,138,.55); color: #9ee8bf; }
 .wallet-card { margin: 0 0 18px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .section-heading h2 { margin: 0; }
@@ -761,7 +764,8 @@ textarea { min-height: 108px; resize: vertical; }
 .my-gifts-content { display: grid; gap: 14px; margin-top: 8px; }
 @media (max-width: 520px) {
   .compact-header { align-items: flex-start; padding-top: 14px; }
-  .compact-header .brand small { max-width: 180px; }
+  .compact-header .brand small { max-width: 150px; }
+  .compact-actions { flex-direction: column; align-items: flex-end; gap: 5px; }
   .balance-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
   .balance-tile { padding: 11px 9px; }
   .balance-tile strong { font-size: 1.18rem; }

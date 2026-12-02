@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
 import { WalletReadyState } from '@solana/wallet-adapter-base'
 import { Connection, PublicKey } from '@solana/web3.js'
+import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token'
 import { getAsset } from '../shared/assets.js'
 import { formatTokenAmount } from '../shared/format.js'
 
@@ -113,12 +114,28 @@ async function withBalanceRpc<T>(connection: Connection, read: (rpc: Connection)
   throw lastError instanceof Error ? lastError : new Error('Balance service unavailable')
 }
 
+function readTokenAmount(data: Uint8Array): bigint {
+  let amount = 0n
+  for (let index = 0; index < 8; index += 1) amount |= BigInt(data[64 + index] ?? 0) << BigInt(index * 8)
+  return amount
+}
+
 async function readUsdcBalance(connection: Connection, owner: PublicKey): Promise<number> {
   const usdcMint = new PublicKey(getAsset('USDC').mint)
-  const accounts = await connection.getParsedTokenAccountsByOwner(owner, { mint: usdcMint })
-  const data = accounts.value[0]?.account.data
-  if (data && 'parsed' in data) return data.parsed.info.tokenAmount.uiAmount ?? 0
-  return 0
+  const ata = getAssociatedTokenAddressSync(usdcMint, owner, false, TOKEN_PROGRAM_ID)
+  const account = await connection.getAccountInfo(ata, 'confirmed')
+  if (!account) return 0
+  if (!account.owner.equals(TOKEN_PROGRAM_ID) || account.data.length < 72) throw new Error('The USDC account is malformed.')
+  return Number(readTokenAmount(account.data)) / 1_000_000
+}
+
+async function readServerBalances(owner: PublicKey): Promise<{ sol: number; usdc: number }> {
+  const result = await Promise.race([
+    fetch(`/api/wallet-balance/${owner.toBase58()}`),
+    new Promise<Response>((_, reject) => window.setTimeout(() => reject(new Error('Balance service timed out')), 7000)),
+  ])
+  if (!result.ok) throw new Error('Balance service unavailable')
+  return result.json()
 }
 
 export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
@@ -134,6 +151,14 @@ export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
   const refresh = useCallback(async (notify = false) => {
     if (!wallet.publicKey) return
     const owner = wallet.publicKey
+    try {
+      const serverBalances = await readServerBalances(owner)
+      setSol(serverBalances.sol)
+      setUsdc(serverBalances.usdc)
+      setBalanceNote('')
+      return
+    } catch {}
+
     const [solResult, usdcResult] = await Promise.allSettled([
       withBalanceRpc(connection, (rpc) => rpc.getBalance(owner, 'confirmed')),
       withBalanceRpc(connection, (rpc) => readUsdcBalance(rpc, owner)),
@@ -175,13 +200,14 @@ export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
             <div className="balance-tile"><span>SOL <span className="info-tip" title="A tiny bit of SOL pays network fees" tabIndex={0}>ⓘ</span></span><strong>{sol === null ? '—' : formatTokenAmount(sol)}</strong></div>
           </div>
           {usdc === 0 && <p className="fallback-note">Add a few USDC to send a gift.</p>}
+          {sol === 0 && <p className="fallback-note">Add a tiny bit of SOL for network fees.</p>}
           {balanceNote && <p className="small-print">{balanceNote}</p>}
           <p className="wallet-line"><code>{address.slice(0, 4)}…{address.slice(-4)}</code><button type="button" className="copy-chip" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></p>
           <div className="action-row">
             <button type="button" className="primary-action" onClick={onSendGift}>Send a gift</button>
             <button type="button" className="secondary-action" onClick={() => void refresh(true)}>Refresh</button>
           </div>
-          <button type="button" className="text-button disconnect-link" onClick={() => void wallet.disconnect()}>Disconnect</button>
+          <button type="button" className="text-button disconnect-link" onClick={() => void wallet.disconnect()}>Disconnect wallet</button>
         </>
       )}
       {sheetOpen && <WalletConnectSheet onClose={() => setSheetOpen(false)} />}

@@ -427,7 +427,7 @@ function SendPage() {
     <main className="page-shell pocket-shell">
       <header className="compact-header">
         <a className="brand" href="/"><span className="brand-mark">✦</span><span><strong>Tinsel</strong><small>Gifts for people new to crypto</small></span></a>
-        <span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>
+        <div className="compact-actions"><span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>{wallet.publicKey && <button type="button" className="header-disconnect" onClick={() => void wallet.disconnect()}>Disconnect</button>}</div>
       </header>
 
       {tab === 'home' && <>

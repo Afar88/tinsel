@@ -3,7 +3,9 @@ import express from 'express'
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ASSETS } from '../shared/assets.js'
+import { Connection, PublicKey, clusterApiUrl } from '@solana/web3.js'
+import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token'
+import { ASSETS, getAsset } from '../shared/assets.js'
 import { decodePayload } from '../shared/gift.js'
 import { CoinGeckoService } from './coingecko.js'
 
@@ -46,6 +48,74 @@ app.get('/api/config', (_request, response) => {
     assets: ASSETS,
     attribution: 'Data by CoinGecko API',
   })
+})
+
+const BALANCE_RPCS = [
+  process.env.SOLANA_RPC_URL,
+  'https://solana-rpc.publicnode.com',
+  clusterApiUrl('mainnet-beta'),
+  'https://solana.api.onfinality.io/public',
+].filter((endpoint): endpoint is string => Boolean(endpoint))
+const balanceCache = new Map<string, { expiresAt: number; value: { sol: number; usdc: number } }>()
+
+async function readWithRpcFallback<T>(read: (connection: Connection) => Promise<T>): Promise<T> {
+  let lastError: unknown = null
+  for (const endpoint of BALANCE_RPCS) {
+    try {
+      const connection = new Connection(endpoint, 'confirmed')
+      return await Promise.race([
+        read(connection),
+        new Promise<T>((_resolve, reject) => setTimeout(() => reject(new Error('Solana RPC timed out')), 6000)),
+      ])
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Solana RPC unavailable')
+}
+
+function readTokenAmount(data: Uint8Array): bigint {
+  let amount = 0n
+  for (let index = 0; index < 8; index += 1) amount |= BigInt(data[64 + index] ?? 0) << BigInt(index * 8)
+  return amount
+}
+
+async function readUsdcBalance(owner: PublicKey): Promise<number> {
+  const usdcMint = new PublicKey(getAsset('USDC').mint)
+  const ata = getAssociatedTokenAddressSync(usdcMint, owner, false, TOKEN_PROGRAM_ID)
+  const account = await readWithRpcFallback((connection) => connection.getAccountInfo(ata, 'confirmed'))
+  if (!account) return 0
+  if (!account.owner.equals(TOKEN_PROGRAM_ID) || account.data.length < 72) throw new Error('The USDC account is malformed.')
+  return Number(readTokenAmount(account.data)) / 1_000_000
+}
+
+app.get('/api/wallet-balance/:address', async (request, response) => {
+  let owner: PublicKey
+  try {
+    owner = new PublicKey(request.params.address)
+  } catch {
+    response.status(400).json({ error: 'Enter a valid Solana address.' })
+    return
+  }
+
+  try {
+    const cacheKey = owner.toBase58()
+    const cached = balanceCache.get(cacheKey)
+    if (cached && cached.expiresAt > Date.now()) {
+      response.json({ ...cached.value, cached: true })
+      return
+    }
+    const [solLamports, usdc] = await Promise.all([
+      readWithRpcFallback((connection) => connection.getBalance(owner, 'confirmed')),
+      readUsdcBalance(owner),
+    ])
+    const value = { sol: solLamports / 1e9, usdc }
+    if (balanceCache.size >= 1000) balanceCache.delete(balanceCache.keys().next().value ?? cacheKey)
+    balanceCache.set(cacheKey, { expiresAt: Date.now() + 10_000, value })
+    response.json({ ...value, cached: false })
+  } catch {
+    response.status(503).json({ error: 'Balances are unavailable right now.' })
+  }
 })
 
 app.get('/api/prices', async (request, response) => {
