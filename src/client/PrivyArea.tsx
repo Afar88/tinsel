@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLogin, usePrivy } from '@privy-io/react-auth'
 import { useCreateWallet, useExportWallet, useWallets } from '@privy-io/react-auth/solana'
 import { useConnection } from '@solana/wallet-adapter-react'
@@ -25,6 +25,7 @@ export function PrivyClaimControls({ onAddress }: { onAddress: (address: string)
   const { ready: walletsReady, wallets } = useWallets()
   const { createWallet } = useCreateWallet()
   const [creating, setCreating] = useState(false)
+  const triedCreate = useRef(false)
   const inApp = useMemo(usesInAppBrowser, [])
   const embedded = embeddedWallet(wallets)
 
@@ -33,7 +34,8 @@ export function PrivyClaimControls({ onAddress }: { onAddress: (address: string)
   }, [embedded?.address, onAddress])
 
   useEffect(() => {
-    if (!authenticated || !walletsReady || embedded || creating) return
+    if (!authenticated || !walletsReady || embedded || creating || triedCreate.current) return
+    triedCreate.current = true
     setCreating(true)
     createWallet().catch(() => {}).finally(() => setCreating(false))
   }, [authenticated, walletsReady, embedded, creating, createWallet])
