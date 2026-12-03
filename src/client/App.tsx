@@ -413,14 +413,17 @@ function SendPage() {
       finishGift()
     } catch (cause) {
       let recovered = false
+      let targetHasFunds = false
       try {
         const targetHolding = await getTokenHolding(connection, giftKeypair.publicKey, asset)
-        const targetHasFunds = asset.tokenProgram === 'native' ? targetHolding.amount > BigInt(ESTIMATED_GIFT_SOL_LAMPORTS) : targetHolding.amount > 0n
-        if (targetHasFunds) {
-          finishGift()
-          setError('')
-          recovered = true
-        } else {
+        targetHasFunds = asset.tokenProgram === 'native' ? targetHolding.amount > BigInt(ESTIMATED_GIFT_SOL_LAMPORTS) : targetHolding.amount > 0n
+      } catch {}
+      if (targetHasFunds) {
+        finishGift()
+        setError('')
+        recovered = true
+      } else {
+        try {
           const usdcHolding = await getTokenHolding(connection, giftKeypair.publicKey, getAsset('USDC'))
           if (usdcHolding.amount > 0n) {
             setBusy('Returning the unfinished gift funds to your wallet…')
@@ -429,8 +432,8 @@ function SendPage() {
             toast('The gift funds were returned to your wallet.')
             recovered = true
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
       if (!recovered) {
         setError(cause instanceof Error ? cause.message : 'The gift could not be created.')
