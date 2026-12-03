@@ -189,12 +189,12 @@ export function MyGiftsPrivyPage() {
           {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} />)}
           <p className="attribution">Data by CoinGecko API</p>
           <div className="export-box">
-            <strong>Move to Phantom</strong>
-            <p>Use Phantom’s import flow when you are ready to control this wallet in the Phantom app.</p>
-            <button type="button" className="secondary-action" onClick={() => setExportOpen(true)}>Move to Phantom</button>
+            <strong>Your crypto is already in this Tinsel wallet</strong>
+            <p>Sign in with the same Google or email anytime to see it here. You do not need Phantom or a private key.</p>
+            <button type="button" className="text-button" onClick={() => setExportOpen(true)}>Advanced: export wallet backup</button>
           </div>
-          {exportOpen && <BottomSheet title="Move to Phantom" onClose={() => setExportOpen(false)}>
-            <p className="plain-english"><strong>This shows your private key. Never share it. Only paste it into Phantom.</strong></p>
+          {exportOpen && <BottomSheet title="Advanced wallet backup" onClose={() => setExportOpen(false)}>
+            <p className="plain-english"><strong>This shows your private key. Never share it.</strong> Only use this if you already understand wallet backups and want to control the same wallet in Phantom.</p>
             <p className="plain-english"><a href="https://help.phantom.com/articles/import-your-privy-fomo-pump-fun-wallet-into-phantom-41408635409683" target="_blank" rel="noreferrer">Open Phantom’s import guide</a></p>
             <button type="button" className="primary-action" onClick={() => { setExportOpen(false); exportWallet({ address: embedded.address }) }}>I understand, show my key</button>
           </BottomSheet>}

@@ -140,14 +140,15 @@ export class CoinGeckoService {
     try {
       return await this.cached(['history', mint, sinceSeconds], 5 * 60_000, async () => {
         const ageSeconds = Math.max(0, Math.floor(Date.now() / 1000) - sinceSeconds)
-        const timeframe = ageSeconds <= 3 * 24 * 60 * 60 ? 'hour' : 'day'
-        const aggregate = timeframe === 'hour' ? '4' : '1'
+        const timeframe = ageSeconds <= 24 * 60 * 60 ? 'minute' : ageSeconds <= 45 * 24 * 60 * 60 ? 'hour' : 'day'
+        const aggregate = timeframe === 'minute' ? '5' : '1'
+        const intervalSeconds = timeframe === 'minute' ? 5 * 60 : timeframe === 'hour' ? 60 * 60 : 24 * 60 * 60
         const body = await this.request<{
           data?: { attributes?: { ohlcv_list?: [number, number, number, number, number, number][] } }
         }>(`/onchain/networks/${COINGECKO_NETWORK}/tokens/${mint}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=1000&currency=usd&include_empty_intervals=true&include_inactive_source=true`)
         const points = (body.data?.attributes?.ohlcv_list ?? [])
           .map(([timestamp, , , , close]) => ({ timestamp, price: close }))
-          .filter((point) => point.timestamp >= sinceSeconds)
+          .filter((point) => point.timestamp + intervalSeconds >= sinceSeconds)
           .sort((a, b) => a.timestamp - b.timestamp)
         if (points.length > 0) return points
         throw new Error('No CoinGecko history points')
