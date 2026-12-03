@@ -200,24 +200,6 @@ function Attribution() {
   return <a className="attribution" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data by CoinGecko API</a>
 }
 
-function MyGiftsRoute() {
-  const wallet = useWallet()
-  return (
-    <main className="page-shell narrow my-gifts-shell">
-      <header className="compact-header">
-        <a className="brand" href="/"><span className="brand-mark">✦</span><span><strong>Tinsel</strong><small>Gifts for people new to crypto</small></span></a>
-        <span className={wallet.publicKey ? 'status-pill connected' : 'status-pill'}>{wallet.publicKey ? 'Connected' : 'Not connected'}</span>
-      </header>
-      {!import.meta.env.VITE_PRIVY_APP_ID ? (
-        <section className="panel"><p className="eyebrow">My gifts</p><h1>Receiver sign-in is not configured yet</h1><p className="plain-english">Tinsel needs the Privy App ID in its hosting settings before Google and email sign-in can work.</p></section>
-      ) : (
-        <Suspense fallback={<section className="panel"><p>Loading secure sign-in…</p></section>}><PrivyBoundary><MyGiftsPrivyPage /></PrivyBoundary></Suspense>
-      )}
-      <Footer />
-    </main>
-  )
-}
-
 function Footer() {
   return <footer className="site-footer">Tinsel is made for first-time crypto owners.</footer>
 }
@@ -256,7 +238,7 @@ function ShortGiftRoute() {
 function App() {
   const payload = useMemo(() => parseGiftPath(window.location.pathname), [])
   if (window.location.pathname === '/demo') return <DemoGiftPage />
-  if (window.location.pathname === '/me') return <MyGiftsRoute />
+  if (window.location.pathname === '/me') return <SendPage initialTab="my" />
   if (window.location.pathname === '/g' || window.location.pathname === '/g/') return <ShortGiftRoute />
   if (payload) return <GiftPage payload={payload} />
   if (window.location.pathname.startsWith('/g/')) {
@@ -334,7 +316,9 @@ function MyGiftsInline() {
   return <section className="panel"><Suspense fallback={<p>Loading secure sign-in…</p>}><PrivyBoundary><MyGiftsPrivyPage /></PrivyBoundary></Suspense></section>
 }
 
-function SendPage() {
+type MainTab = 'home' | 'send' | 'my' | 'sent'
+
+function SendPage({ initialTab = 'home' }: { initialTab?: MainTab }) {
   const { connection } = useConnection()
   const wallet = useWallet()
   const [amount, setAmount] = useState<number | null>(null)
@@ -352,7 +336,7 @@ function SendPage() {
   const [fundingSignature, setFundingSignature] = useState('')
   const [copied, setCopied] = useState(false)
   const [connectSheetOpen, setConnectSheetOpen] = useState(false)
-  const [tab, setTab] = useState<'home' | 'send' | 'my' | 'sent'>('home')
+  const [tab, setTab] = useState<MainTab>(initialTab)
   const [progress, setProgress] = useState<{ label: string; state: 'waiting' | 'active' | 'done' | 'stopped' }[] | null>(null)
 
   const asset = getAsset(assetSymbol)
