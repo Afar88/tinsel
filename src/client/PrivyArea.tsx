@@ -130,7 +130,7 @@ async function loadOnchainGifts(connection: ReturnType<typeof useConnection>['co
 
 export function MyGiftsPrivyPage() {
   const { connection } = useConnection()
-  const { ready, authenticated } = usePrivy()
+  const { ready, authenticated, logout } = usePrivy()
   const { login } = useLogin()
   const { wallets } = useWallets()
   const { exportWallet } = useExportWallet()
@@ -189,8 +189,9 @@ export function MyGiftsPrivyPage() {
           {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} />)}
           <p className="attribution">Data by CoinGecko API</p>
           <div className="export-box">
-            <strong>Your crypto is already in this Tinsel wallet</strong>
-            <p>Sign in with the same Google or email anytime to see it here. You do not need Phantom or a private key.</p>
+            <strong>You are signed in — your crypto is already here</strong>
+            <p>You do not need Phantom or a private key. Use the same Google or email if you sign in again later.</p>
+            <button type="button" className="text-button" onClick={() => void logout()}>Sign out</button>
             <button type="button" className="text-button" onClick={() => setExportOpen(true)}>Advanced: export wallet backup</button>
           </div>
           {exportOpen && <BottomSheet title="Advanced wallet backup" onClose={() => setExportOpen(false)}>
