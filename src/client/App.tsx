@@ -272,7 +272,8 @@ function SentPanel() {
     Promise.all(stored.map(async (item) => {
       try {
         const holding = await getTokenHolding(connection, new PublicKey(item.gift), getAsset(item.asset))
-        return { ...item, status: holding.amount > 0n ? 'waiting' : 'claimed' }
+        const hasGift = item.asset === 'SOL' ? holding.amount > BigInt(ESTIMATED_GIFT_SOL_LAMPORTS) : holding.amount > 0n
+        return { ...item, status: hasGift ? 'waiting' : 'claimed' }
       } catch { return { ...item, status: 'waiting' } }
     })).then(setItems)
   }, [connection])
@@ -370,13 +371,33 @@ function SendPage() {
       setError(validation.error ?? 'Check the amount.')
       return
     }
+
+    const sender = wallet.publicKey
+    const giftAmount = amount ?? 0
+    const giftKeypair = Keypair.generate()
+    const payload: GiftPublicPayload = {
+      v: 1,
+      gift: giftKeypair.publicKey.toBase58(),
+      asset: asset.symbol,
+      usd: giftAmount,
+      sentAt: Date.now(),
+      note: note.trim().slice(0, 160),
+      card,
+      sender: sender.toBase58(),
+    }
+    const finishGift = () => {
+      const url = makeGiftUrl(window.location.origin, payload, secretFromKeypair(giftKeypair))
+      setGiftUrl(url)
+      saveSentGift({ url, gift: payload.gift, asset: payload.asset, usd: payload.usd, sentAt: payload.sentAt })
+      setProgress((current) => current?.map((step) => ({ ...step, state: 'done' })) ?? null)
+      toast('Your gift link is ready.')
+    }
+
     try {
-      const giftAmount = amount ?? 0
       setProgress([{ label: 'Fund gift', state: 'active' }, { label: 'Swap asset', state: 'waiting' }, { label: 'Link ready', state: 'waiting' }])
       setBusy('Preparing your gift…')
-      const giftKeypair = Keypair.generate()
       setBusy('Ask your wallet to fund the gift…')
-      const fundingTransaction = await buildFundingTransaction(connection, wallet.publicKey, giftKeypair.publicKey, asset.symbol, giftAmount)
+      const fundingTransaction = await buildFundingTransaction(connection, sender, giftKeypair.publicKey, asset.symbol, giftAmount)
       const signature = await wallet.sendTransaction(fundingTransaction, connection)
       await connection.confirmTransaction(signature, 'confirmed')
       setFundingSignature(signature)
@@ -389,24 +410,32 @@ function SendPage() {
       }
 
       setBusy('Wrapping your link…')
-      const payload: GiftPublicPayload = {
-        v: 1,
-        gift: giftKeypair.publicKey.toBase58(),
-        asset: asset.symbol,
-        usd: giftAmount,
-        sentAt: Date.now(),
-        note: note.trim().slice(0, 160),
-        card,
-        sender: wallet.publicKey.toBase58(),
-      }
-      const url = makeGiftUrl(window.location.origin, payload, secretFromKeypair(giftKeypair))
-      setGiftUrl(url)
-      saveSentGift({ url, gift: payload.gift, asset: payload.asset, usd: payload.usd, sentAt: payload.sentAt })
-      setProgress((current) => current?.map((step) => ({ ...step, state: 'done' })) ?? null)
-      toast('Your gift link is ready.')
+      finishGift()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The gift could not be created.')
-      toast(cause instanceof Error ? cause.message : 'The gift could not be created.', 'error')
+      let recovered = false
+      try {
+        const targetHolding = await getTokenHolding(connection, giftKeypair.publicKey, asset)
+        const targetHasFunds = asset.tokenProgram === 'native' ? targetHolding.amount > BigInt(ESTIMATED_GIFT_SOL_LAMPORTS) : targetHolding.amount > 0n
+        if (targetHasFunds) {
+          finishGift()
+          setError('')
+          recovered = true
+        } else {
+          const usdcHolding = await getTokenHolding(connection, giftKeypair.publicKey, getAsset('USDC'))
+          if (usdcHolding.amount > 0n) {
+            setBusy('Returning the unfinished gift funds to your wallet…')
+            await sweepGift(connection, giftKeypair, sender, 'USDC')
+            setError('The asset exchange did not finish, so the gift funds were returned to your wallet.')
+            toast('The gift funds were returned to your wallet.')
+            recovered = true
+          }
+        }
+      } catch {}
+
+      if (!recovered) {
+        setError(cause instanceof Error ? cause.message : 'The gift could not be created.')
+        toast(cause instanceof Error ? cause.message : 'The gift could not be created.', 'error')
+      }
       setProgress((current) => current?.map((step) => step.state === 'active' ? { ...step, state: 'stopped' } : step) ?? null)
     } finally {
       setBusy(null)
@@ -578,6 +607,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
   const [points, setPoints] = useState<PricePoint[]>([])
   const [tokenAmount, setTokenAmount] = useState(0)
   const [holdingLoaded, setHoldingLoaded] = useState(false)
+  const [holdingError, setHoldingError] = useState(false)
   const [countryCode, setCountryCode] = useState('')
   const [manualAddress, setManualAddress] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -615,8 +645,9 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
         amount = Math.max(0, baseUnitsToUi(holding.amount, 9) - ESTIMATED_GIFT_SOL_LAMPORTS / 1e9)
       }
       setTokenAmount(amount)
+      setHoldingError(false)
     } catch {
-      setTokenAmount(0)
+      setHoldingError(true)
     } finally {
       setHoldingLoaded(true)
     }
@@ -628,9 +659,9 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
   }, [loadMarket, loadHolding])
 
   const destination = useMemo(() => {
-    if (embeddedAddress) return new PublicKey(embeddedAddress)
-    if (wallet.publicKey) return wallet.publicKey
     try {
+      if (embeddedAddress) return new PublicKey(embeddedAddress)
+      if (wallet.publicKey) return wallet.publicKey
       return manualAddress.trim() ? new PublicKey(manualAddress.trim()) : null
     } catch {
       return null
@@ -660,11 +691,16 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
       const giftKeypair = keypairFromSecret(secretKey)
       let claimAssetSymbol = payload.asset
       let claimedTokenAmount = tokenAmount
+      if (claimPlan.mode !== 'usdc-fallback') {
+        const holding = await getTokenHolding(connection, giftKeypair.publicKey, asset)
+        if (asset.tokenProgram === 'native' ? holding.amount <= BigInt(ESTIMATED_GIFT_SOL_LAMPORTS) : holding.amount === 0n) throw new Error(`No ${asset.symbol} is currently sitting in this gift.`)
+        claimedTokenAmount = baseUnitsToUi(holding.amount, asset.decimals)
+        if (asset.tokenProgram === 'native') claimedTokenAmount = Math.max(0, baseUnitsToUi(holding.amount, 9) - ESTIMATED_GIFT_SOL_LAMPORTS / 1e9)
+      }
       if (claimPlan.mode === 'usdc-fallback') {
         setBusy('Swapping the gift into USDC…')
         const holding = await getTokenHolding(connection, giftKeypair.publicKey, asset)
-        if (holding.amount === 0n) throw new Error(`No ${asset.symbol} is available to swap.`)
-        await executeJupiterSwap(connection, giftKeypair, asset.mint, USDC_MINT, holding.amount)
+        if (holding.amount > 0n) await executeJupiterSwap(connection, giftKeypair, asset.mint, USDC_MINT, holding.amount)
         claimAssetSymbol = 'USDC'
         const usdcHolding = await getTokenHolding(connection, giftKeypair.publicKey, getAsset('USDC'))
         claimedTokenAmount = baseUnitsToUi(usdcHolding.amount, 6)
@@ -702,7 +738,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
   }
 
   const lastPrice = points.length > 0 ? points[points.length - 1].price : null
-  const giftLooksEmpty = holdingLoaded && tokenAmount === 0
+  const giftLooksEmpty = holdingLoaded && !holdingError && tokenAmount === 0
   const currentValue = tokenAmount > 0 && lastPrice ? tokenAmount * lastPrice : giftLooksEmpty ? 0 : payload.usd
   const estimatedChartAmount = tokenAmount > 0 ? tokenAmount : !holdingLoaded && lastPrice ? payload.usd / Math.max(lastPrice, 0.000001) : 0
   const sentDate = new Date(payload.sentAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -798,6 +834,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
               </div>
             )}
             {giftLooksEmpty && <p className="fallback-note">This gift account does not currently hold {asset.symbol}; it may already have been claimed.</p>}
+            {holdingError && !claimSignature && <p className="fallback-note">Solana balance checking is unreliable right now. You can still try to claim, or refresh this page.</p>}
             {error && <p className="form-error">{error}</p>}
             {isSender && !reclaimOpen && <p className="small-print">Sender reclaim opens {new Date(reclaimAvailableAt(payload.sentAt)).toLocaleString()}.</p>}
             {isSender && reclaimOpen && !claimSignature && <button type="button" className="secondary-action" onClick={reclaim}>Reclaim unclaimed gift</button>}

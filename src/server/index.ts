@@ -115,19 +115,27 @@ app.get('/api/wallet-balance/:address', async (request, response) => {
 
 app.get('/api/prices', async (request, response) => {
   const mints = String(request.query.mints ?? '').split(',').map((mint) => mint.trim()).filter(Boolean)
-  if (mints.length === 0) {
-    response.status(400).json({ error: 'Pass at least one mint.' })
+  if (mints.length === 0 || mints.length > 25 || mints.some((mint) => !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint))) {
+    response.status(400).json({ error: 'Pass one to 25 valid Solana mints.' })
     return
   }
   response.json({ prices: await coingecko.prices(mints), attribution: 'Data by CoinGecko API' })
 })
 
 app.get('/api/assets/:mint', async (request, response) => {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(request.params.mint)) {
+    response.status(400).json({ error: 'Pass a valid Solana mint.' })
+    return
+  }
   response.json({ asset: await coingecko.assetInfo(request.params.mint), attribution: 'Data by CoinGecko API' })
 })
 
 app.get('/api/history/:mint', async (request, response) => {
   const since = Number(request.query.since ?? Math.floor(Date.now() / 1000) - 24 * 60 * 60)
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(request.params.mint) || !Number.isFinite(since) || since < 0) {
+    response.status(400).json({ error: 'Pass a valid mint and send time.' })
+    return
+  }
   response.json({ points: await coingecko.history(request.params.mint, since), attribution: 'Data by CoinGecko API' })
 })
 

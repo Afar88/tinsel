@@ -63,15 +63,17 @@ export class CoinGeckoService {
     const hit = this.cache.get(key)
     if (hit && hit.expires > Date.now()) return hit.value as T
     const value = await loader()
+    if (this.cache.size >= 500) this.cache.delete(this.cache.keys().next().value ?? key)
     this.cache.set(key, { expires: Date.now() + ttlMs, value })
     return value
   }
 
   private async request<T>(path: string): Promise<T> {
-    let response = await fetch(`${this.baseUrl}${path}`, { headers: this.headers() })
-    if (!response.ok && this.apiKey && !this.baseUrl.includes('pro-api') && (response.status === 401 || response.status === 403)) {
+    let response = await fetch(`${this.baseUrl}${path}`, { headers: this.headers(), signal: AbortSignal.timeout(10_000) })
+    if (!response.ok && this.apiKey && !this.baseUrl.includes('pro-api') && (response.status === 400 || response.status === 401 || response.status === 403)) {
       response = await fetch(`https://pro-api.coingecko.com/api/v3${path}`, {
         headers: { accept: 'application/json', 'x-cg-pro-api-key': this.apiKey },
+        signal: AbortSignal.timeout(10_000),
       })
     }
     if (!response.ok) throw new Error(`CoinGecko ${response.status}`)

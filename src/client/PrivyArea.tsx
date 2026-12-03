@@ -103,7 +103,7 @@ async function loadOnchainGifts(connection: ReturnType<typeof useConnection>['co
   try {
     const owner = new PublicKey(address)
     const signatures = await connection.getSignaturesForAddress(owner, { limit: 25 })
-    const transactions = await Promise.all(signatures.map((item) => connection.getParsedTransaction(item.signature, { maxSupportedTransactionVersion: 0 }).catch(() => null)))
+    const transactions = await Promise.all(signatures.map((item) => connection.getParsedTransaction(item.signature, { maxSupportedTransactionVersion: 1 }).catch(() => null)))
     const gifts: StoredGift[] = []
     for (const transaction of transactions) {
       if (!transaction) continue
@@ -112,10 +112,12 @@ async function loadOnchainGifts(connection: ReturnType<typeof useConnection>['co
         ...(transaction.meta?.innerInstructions ?? []).flatMap((inner) => inner.instructions),
       ]
       for (const instruction of instructions) {
-        const maybe = instruction as { programId?: PublicKey | string; data?: string }
-        if (String(maybe.programId ?? '') !== MEMO_PROGRAM || !maybe.data) continue
+        const maybe = instruction as { programId?: PublicKey | string; data?: string; parsed?: unknown }
+        if (String(maybe.programId ?? '') !== MEMO_PROGRAM) continue
+        const memoText = typeof maybe.parsed === 'string' ? maybe.parsed : maybe.data ? new TextDecoder().decode(bs58.decode(maybe.data)) : ''
+        if (!memoText) continue
         try {
-          const parsed = JSON.parse(new TextDecoder().decode(bs58.decode(maybe.data))) as StoredGift & { tinsel?: number }
+          const parsed = JSON.parse(memoText) as StoredGift & { tinsel?: number }
           if (parsed.tinsel === 1 && parsed.asset) gifts.push({ asset: parsed.asset, tokenAmount: Number(parsed.tokenAmount), usd: Number(parsed.usd), sentAt: Number(parsed.sentAt), sender: parsed.sender, note: parsed.note })
         } catch {}
       }

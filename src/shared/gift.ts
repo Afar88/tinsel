@@ -1,3 +1,4 @@
+import { PublicKey } from '@solana/web3.js'
 import { assetBySymbol } from './assets.js'
 
 export interface GiftPublicPayload {
@@ -45,7 +46,12 @@ export function decodePayload(encoded: string): GiftPublicPayload {
 
 export function validatePayload(payload: GiftPublicPayload): void {
   if (payload.v !== 1) throw new Error('Unsupported gift version')
-  if (!payload.gift || payload.gift.length < 32) throw new Error('Gift address is missing')
+  try {
+    new PublicKey(payload.gift)
+    if (payload.sender) new PublicKey(payload.sender)
+  } catch {
+    throw new Error('Gift address is invalid')
+  }
   if (!payload.asset) throw new Error('Gift asset is missing')
   if (!assetBySymbol.has(payload.asset)) throw new Error('Gift asset is unsupported')
   if (!Number.isFinite(payload.usd) || payload.usd < 1 || payload.usd > 50) throw new Error('Gift amount must be $1 to $50')

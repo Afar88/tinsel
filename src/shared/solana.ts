@@ -184,19 +184,20 @@ export interface TokenHolding {
   ata: PublicKey
   amount: bigint
   accountLamports: number
+  accountSpace: number
   exists: boolean
 }
 
 export async function getTokenHolding(connection: Connection, owner: PublicKey, asset: GiftAsset): Promise<TokenHolding> {
   if (asset.tokenProgram === 'native') {
-    return { ata: owner, amount: BigInt(await connection.getBalance(owner)), accountLamports: 0, exists: true }
+    return { ata: owner, amount: BigInt(await connection.getBalance(owner)), accountLamports: 0, accountSpace: 0, exists: true }
   }
   const programId = tokenProgramFor(asset)
   const ata = ataFor(new PublicKey(asset.mint), owner, programId)
   const account = await connection.getAccountInfo(ata)
-  if (!account) return { ata, amount: 0n, accountLamports: 0, exists: false }
-  if (account.data.length < 72) throw new Error('The token account is malformed.')
-  return { ata, amount: tokenAccountAmount(account.data), accountLamports: account.lamports, exists: true }
+  if (!account) return { ata, amount: 0n, accountLamports: 0, accountSpace: 0, exists: false }
+  if (!account.owner.equals(programId) || account.data.length < 72) throw new Error('The token account is malformed.')
+  return { ata, amount: tokenAccountAmount(account.data), accountLamports: account.lamports, accountSpace: account.data.length, exists: true }
 }
 
 const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
@@ -231,7 +232,7 @@ export async function buildSweepTransaction(
     sourceRentRecovered = source.accountLamports
     const receiverAta = ataFor(mint, receiver, programId)
     if ((await connection.getAccountInfo(receiverAta)) === null) {
-      receiverRentCost = await connection.getMinimumBalanceForRentExemption(165)
+      receiverRentCost = await connection.getMinimumBalanceForRentExemption(source.accountSpace)
       instructions.push(createAssociatedTokenAccountInstruction(gift.publicKey, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
     }
     instructions.push(createTransferInstruction(source.ata, receiverAta, gift.publicKey, source.amount, [], programId))
