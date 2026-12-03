@@ -46,10 +46,6 @@ export function decodePayload(encoded: string): GiftPublicPayload {
   return parsed
 }
 
-export function secretSeedFromKeypairBytes(secretKey: Uint8Array): Uint8Array {
-  return secretKey.slice(0, 32)
-}
-
 export function makeShortGiftUrl(origin: string, secretKey: string): string {
   return `${origin.replace(/\/$/, '')}/g#k=${secretKey}`
 }
