@@ -2,10 +2,17 @@ import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
+  addExtraAccountMetasForExecute,
+  calculateEpochFee,
   createAssociatedTokenAccountInstruction,
   createCloseAccountInstruction,
+  createTransferCheckedInstruction,
+  createTransferCheckedWithFeeInstruction,
   createTransferInstruction,
   getAssociatedTokenAddressSync,
+  getMint,
+  getTransferFeeConfig,
+  getTransferHook,
 } from '@solana/spl-token'
 import {
   ComputeBudgetProgram,
@@ -227,6 +234,32 @@ export async function getTokenHolding(connection: Connection, owner: PublicKey, 
 
 const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
 
+async function createSweepTokenTransferInstruction(
+  connection: Connection,
+  source: PublicKey,
+  mint: PublicKey,
+  destination: PublicKey,
+  owner: PublicKey,
+  amount: bigint,
+  decimals: number,
+  programId: PublicKey,
+): Promise<TransactionInstruction> {
+  const mintInfo = await getMint(connection, mint, 'confirmed', programId)
+  const transferFeeConfig = getTransferFeeConfig(mintInfo)
+  let instruction: TransactionInstruction
+  if (transferFeeConfig) {
+    const { epoch } = await connection.getEpochInfo('confirmed')
+    const fee = calculateEpochFee(transferFeeConfig, BigInt(epoch), amount)
+    instruction = createTransferCheckedWithFeeInstruction(source, mint, destination, owner, amount, decimals, fee, [], programId)
+  } else {
+    instruction = createTransferCheckedInstruction(source, mint, destination, owner, amount, decimals, [], programId)
+  }
+
+  const transferHook = getTransferHook(mintInfo)
+  if (transferHook) await addExtraAccountMetasForExecute(connection, instruction, transferHook.programId, source, mint, destination, owner, amount, 'confirmed')
+  return instruction
+}
+
 export interface SweepBuildResult {
   transaction: VersionedTransaction
   sweptTokenAmount: bigint
@@ -260,7 +293,7 @@ export async function buildSweepTransaction(
       receiverRentCost = await connection.getMinimumBalanceForRentExemption(source.accountSpace)
       instructions.push(createAssociatedTokenAccountInstruction(gift.publicKey, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
     }
-    instructions.push(createTransferInstruction(source.ata, receiverAta, gift.publicKey, source.amount, [], programId))
+    instructions.push(await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, gift.publicKey, source.amount, asset.decimals, programId))
     instructions.push(createCloseAccountInstruction(source.ata, gift.publicKey, gift.publicKey, [], programId))
   }
 

@@ -1,3 +1,4 @@
+import { MintLayout } from '@solana/spl-token'
 import { Keypair, PublicKey, type Connection } from '@solana/web3.js'
 import { clampGiftAmount, estimateTokenAmount, formatTokenAmount, formatUsd } from '../src/shared/format.js'
 import { describe, expect, it } from 'vitest'
@@ -153,9 +154,14 @@ describe('transaction construction', () => {
       const receiver = Keypair.generate().publicKey
       const programId = tokenProgramFor(asset)
       const sourceAta = asset.tokenProgram === 'native' ? null : ataFor(new PublicKey(asset.mint), gift.publicKey, programId).toBase58()
+      const mintData = Buffer.alloc(MintLayout.span)
+      MintLayout.encode({ mintAuthorityOption: 0, mintAuthority: gift.publicKey, supply: 1_000_000n, decimals: asset.decimals, isInitialized: true, freezeAuthorityOption: 0, freezeAuthority: gift.publicKey }, mintData)
       const connection = {
         ...baseConnection,
         getAccountInfo: async (key: PublicKey) => {
+          if (asset.tokenProgram !== 'native' && key.toBase58() === asset.mint) {
+            return { owner: programId, lamports: 1_461_600, data: mintData, executable: false, rentEpoch: 0 }
+          }
           if (asset.tokenProgram !== 'native' && key.toBase58() === sourceAta) {
             return { owner: programId, lamports: 2_039_280, data: tokenAccountData(1_000_000n), executable: false, rentEpoch: 0 }
           }
@@ -166,6 +172,7 @@ describe('transaction construction', () => {
         getBalance: async () => 5_500_000,
       } as unknown as Connection
       const built = await buildSweepTransaction(connection, gift, receiver, asset.symbol, JSON.stringify({ tinsel: 1, asset: asset.symbol }))
+      if (asset.tokenProgram !== 'native') expect(built.transaction.message.compiledInstructions[2]?.data[0]).toBe(12)
       expect(built.transaction.serialize().length).toBeLessThan(1232)
       expect(built.sweptSolLamports).toBeGreaterThan(0)
     }
