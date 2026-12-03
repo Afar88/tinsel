@@ -194,6 +194,9 @@ h2 { letter-spacing: -0.04em; }
   align-items: start;
 }
 
+.builder-grid > .panel:first-child { position: relative; z-index: 2; }
+.builder-grid > .panel:last-child { position: relative; z-index: 1; }
+
 .panel, .link-panel, .explainer {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 28px;
