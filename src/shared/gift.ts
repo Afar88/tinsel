@@ -10,6 +10,7 @@ export interface GiftPublicPayload {
   note: string
   card: string
   sender?: string
+  recipient?: string
 }
 
 export interface GiftLinkParts {
@@ -57,6 +58,7 @@ export function validatePayload(payload: GiftPublicPayload): void {
   if (!Number.isFinite(payload.usd) || payload.usd < 1 || payload.usd > 50) throw new Error('Gift amount must be $1 to $50')
   if (!Number.isFinite(payload.sentAt) || payload.sentAt <= 0) throw new Error('Gift send time is missing')
   if (payload.note.length > 160) throw new Error('Gift note is too long')
+  if (payload.recipient && payload.recipient.length > 32) throw new Error('Recipient name is too long')
 }
 
 export function makeGiftPath(payload: GiftPublicPayload): string {

@@ -25,11 +25,13 @@ import { BottomSheet, InfoTip, ToastHost, WalletConnectSheet, WalletPanel, toast
 import { PriceChart } from './PriceChart'
 import './App.css'
 
-const CARD_DESIGNS = [
+const CARD_DESIGNS: { id: string; name: string; colors: [string, string]; light?: boolean }[] = [
   { id: 'evergreen', name: 'Evergreen', colors: ['#0c3b2e', '#39d98a'] },
   { id: 'cranberry', name: 'Cranberry', colors: ['#551f2d', '#ff5c7a'] },
   { id: 'gold', name: 'Gold light', colors: ['#4d3511', '#ffd166'] },
   { id: 'midnight', name: 'Midnight', colors: ['#172554', '#8ecbff'] },
+  { id: 'snowfall', name: 'Snowfall', colors: ['#e9f4fb', '#8ecae6'], light: true },
+  { id: 'confetti', name: 'Confetti', colors: ['#3b0764', '#fb7185'] },
 ]
 
 const COUNTRIES = [
@@ -307,6 +309,7 @@ function SendPage() {
   const [amountNotice, setAmountNotice] = useState('')
   const [assetSymbol, setAssetSymbol] = useState('AAPLx')
   const [card, setCard] = useState(CARD_DESIGNS[0].id)
+  const [recipient, setRecipient] = useState('')
   const [note, setNote] = useState('')
   const [prices, setPrices] = useState<PriceQuote[]>([])
   const [assetInfos, setAssetInfos] = useState<Record<string, AssetInfo>>({})
@@ -380,6 +383,7 @@ function SendPage() {
       note: note.trim().slice(0, 160),
       card,
       sender: sender.toBase58(),
+      ...(recipient.trim() ? { recipient: recipient.trim().slice(0, 32) } : {}),
     }
     const finishGift = () => {
       const url = makeGiftUrl(window.location.origin, payload, secretFromKeypair(giftKeypair))
@@ -479,12 +483,13 @@ function SendPage() {
           <div className="panel">
             <div className="step-label">Make it personal</div>
             <label className="field-label">Card design<CardDesignDropdown value={card} onChange={setCard} /></label>
+            <label className="note-label"><span className="label-line">To (optional) <InfoTip text="The name is only in the gift link. It is not written publicly to Solana." /></span><input maxLength={32} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="Your friend's name" /></label>
             <label className="note-label"><span className="label-line">Note <InfoTip text="If the gift is claimed, public claim metadata may include this note." /></span><textarea maxLength={160} value={note} onChange={(event) => setNote(event.target.value)} placeholder={`Happy holidays — your first little piece of ${asset.name.replace(' xStock', '')}.`} /></label>
             <div className="quote-box"><span>Estimated gift amount <InfoTip text="This is an estimate from the live price. The receiver pays nothing." /></span><div className="quote-main-row"><strong>{amount === null ? 'Pick an amount first' : estimatedTokens ? `about ${tokenAmountText(estimatedTokens)} ${asset.symbol}` : 'Loading live price…'}</strong><Sparkline points={sparkPoints} /></div></div>
             <button className="primary-action" type="button" disabled={sendDisabled} onClick={() => wallet.publicKey ? void createGift() : setConnectSheetOpen(true)}>{busy ?? (wallet.publicKey ? (amount === null ? 'Pick an amount' : `Create ${money(amount)} gift`) : 'Connect wallet')}</button>
             {!wallet.publicKey && <p className="small-print">Connect a wallet to create this gift.</p>}
             {error && <p className="form-error">{error}</p>}
-            <div className="form-preview-wrap"><h3>Preview: what your friend will see</h3><div className="preview-card form-preview" style={{ '--card-a': selectedCard.colors[0], '--card-b': selectedCard.colors[1] } as CSSProperties}><TinselFall active /><div className="preview-inner"><span className="preview-kicker">A gift for your friend</span><strong>{amount === null ? 'Pick an amount to preview it' : `${money(amount)} of ${friendlyAssetName(asset)}`}</strong><p>{note || 'A small something to unwrap.'}</p></div></div></div>
+            <div className="form-preview-wrap"><h3>Preview: what your friend will see</h3><div className={`preview-card form-preview${selectedCard.light ? ' light-card' : ''}`} style={{ '--card-a': selectedCard.colors[0], '--card-b': selectedCard.colors[1] } as CSSProperties}><TinselFall active /><div className="preview-inner"><span className="preview-kicker">A gift for {recipient.trim() || 'your friend'}</span><strong>{amount === null ? 'Pick an amount to preview it' : `${money(amount)} of ${friendlyAssetName(asset)}`}</strong><p>{note || 'A small something to unwrap.'}</p></div></div></div>
           </div>
         </section>
       </>}
@@ -539,7 +544,7 @@ function DemoGiftPage() {
 
       {!unwrapped ? (
         <section className="wrap-stage">
-          <button type="button" className="gift-card-large" onClick={() => setUnwrapped(true)} style={{ '--card-a': card.colors[0], '--card-b': card.colors[1] } as CSSProperties}>
+          <button type="button" className={`gift-card-large${card.light ? ' light-card' : ''}`} onClick={() => setUnwrapped(true)} style={{ '--card-a': card.colors[0], '--card-b': card.colors[1] } as CSSProperties}>
             <span className="preview-kicker">Sample gift · nothing to claim</span>
             <strong>Tap to unwrap</strong>
             <p>Happy holidays — here is your first little piece of Apple.</p>
@@ -752,8 +757,8 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
 
       {!unwrapped ? (
         <section className="wrap-stage">
-          <button type="button" className="gift-card-large" onClick={unwrap} style={{ '--card-a': card.colors[0], '--card-b': card.colors[1] } as CSSProperties}>
-            <span className="preview-kicker">A gift for you</span>
+          <button type="button" className={`gift-card-large${card.light ? ' light-card' : ''}`} onClick={unwrap} style={{ '--card-a': card.colors[0], '--card-b': card.colors[1] } as CSSProperties}>
+            <span className="preview-kicker">A gift for {payload.recipient || 'you'}</span>
             <strong>Tap to unwrap</strong>
             <p>{payload.note || 'Someone sent you a small gift.'}</p>
             <small>Sent {sentDate}</small>

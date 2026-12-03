@@ -22,7 +22,7 @@ To test a real send after the demo:
 
 1. Open the live home page. In **Home**, tap **Connect wallet** and choose any detected Solana wallet from the bottom sheet. You need a few USDC; receivers need nothing before unwrapping.
 2. Open the **Send** tab, pick $1–$50, and choose USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG from the grouped gift dropdown.
-3. Choose a card design and note, then tap **Create $X gift**. Approve the funding transaction; the progress sheet shows funding, swapping, and link-ready states.
+3. Choose a card design, optional recipient name, and note, then tap **Create $X gift**. Approve the funding transaction; the progress sheet shows funding, swapping, and link-ready states.
 4. Copy or share the generated link from the bottom sheet, then open it in a fresh browser/profile.
 5. Tap the card to unwrap it, choose a country for stock/gold, then claim with Google or an email code. Tinsel creates a Solana embedded wallet through Privy and covers the network costs. “I already have a wallet” remains available for Phantom, Solflare, or a pasted address.
 6. Open the **My gifts** tab (or `/me`) with the same Google/email sign-in to see received gifts, current values, and movement since receipt.

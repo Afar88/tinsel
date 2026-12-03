@@ -551,6 +551,10 @@ textarea { min-height: 108px; resize: vertical; }
 }
 .gift-card-large:hover { transform: translateY(-4px) rotate(-0.7deg); }
 .gift-card-large small { margin-top: 30px; color: rgba(255, 255, 255, 0.68); font-weight: 800; }
+.light-card { color: #102016; }
+.light-card p, .light-card small { color: rgba(16, 32, 22, 0.74); }
+.light-card .preview-kicker { border-color: rgba(16, 32, 22, 0.12); color: #102016; background: rgba(255, 255, 255, 0.42); }
+.gift-card-large .preview-kicker, .preview-card .preview-kicker { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 
 .cash-warning {
   max-width: 560px;

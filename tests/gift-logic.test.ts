@@ -16,6 +16,7 @@ describe('gift link encoding', () => {
       sentAt: 1767225600000,
       note: 'Happy holidays',
       card: 'evergreen',
+      recipient: 'Ada',
     }
     const encoded = encodePayload(payload)
     expect(decodePayload(encoded)).toEqual(payload)
