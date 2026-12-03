@@ -600,26 +600,36 @@ function DemoGiftPage() {
   )
 }
 
+function readClaimUiState(gift: string): { unwrapped: boolean; countryCode: string; manualAddress: string; showExistingWallet: boolean } {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(`tinsel-claim-ui:${gift}`) ?? '{}') as Partial<{ unwrapped: boolean; countryCode: string; manualAddress: string; showExistingWallet: boolean }>
+    return { unwrapped: parsed.unwrapped === true, countryCode: parsed.countryCode ?? '', manualAddress: parsed.manualAddress ?? '', showExistingWallet: parsed.showExistingWallet === true }
+  } catch {
+    return { unwrapped: false, countryCode: '', manualAddress: '', showExistingWallet: false }
+  }
+}
+
 function GiftPage({ payload }: { payload: GiftPublicPayload }) {
   const { connection } = useConnection()
   const wallet = useWallet()
   const now = useNow()
   const asset = getAsset(payload.asset)
   const secretKey = parseSecretFragment(window.location.hash)
-  const [unwrapped, setUnwrapped] = useState(false)
+  const initialClaimUi = useMemo(() => readClaimUiState(payload.gift), [payload.gift])
+  const [unwrapped, setUnwrapped] = useState(initialClaimUi.unwrapped)
   const [assetInfo, setAssetInfo] = useState<AssetInfo | null>(null)
   const [points, setPoints] = useState<PricePoint[]>([])
   const [tokenAmount, setTokenAmount] = useState(0)
   const [holdingLoaded, setHoldingLoaded] = useState(false)
   const [holdingError, setHoldingError] = useState(false)
-  const [countryCode, setCountryCode] = useState('')
-  const [manualAddress, setManualAddress] = useState('')
+  const [countryCode, setCountryCode] = useState(initialClaimUi.countryCode)
+  const [manualAddress, setManualAddress] = useState(initialClaimUi.manualAddress)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [claimSignature, setClaimSignature] = useState('')
   const [showWalletHelp, setShowWalletHelp] = useState(false)
   const [embeddedAddress, setEmbeddedAddress] = useState('')
-  const [showExistingWallet, setShowExistingWallet] = useState(false)
+  const [showExistingWallet, setShowExistingWallet] = useState(initialClaimUi.showExistingWallet)
   const handleEmbeddedAddress = useCallback((address: string) => setEmbeddedAddress(address), [])
 
   const card = CARD_DESIGNS.find((item) => item.id === payload.card) ?? CARD_DESIGNS[0]
@@ -671,6 +681,10 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
       return null
     }
   }, [embeddedAddress, manualAddress, wallet.publicKey])
+
+  useEffect(() => {
+    sessionStorage.setItem(`tinsel-claim-ui:${payload.gift}`, JSON.stringify({ unwrapped, countryCode, manualAddress, showExistingWallet }))
+  }, [unwrapped, countryCode, manualAddress, showExistingWallet, payload.gift])
 
   const unwrap = () => {
     setUnwrapped(true)

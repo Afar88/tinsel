@@ -44,7 +44,6 @@ export const TOKEN_PROGRAMS = {
 } as const
 
 export const ESTIMATED_GIFT_SOL_LAMPORTS = 5_500_000
-export const SWEEP_SAFETY_LAMPORTS = 100_000
 
 export function tokenProgramFor(asset: GiftAsset): PublicKey {
   return TOKEN_PROGRAMS[asset.tokenProgram]
@@ -279,22 +278,20 @@ export async function buildSweepTransaction(
   const instructions: TransactionInstruction[] = [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2_000 })]
   let sweptTokenAmount = 0n
   let receiverRentCost = 0
-  let sourceRentRecovered = 0
-
   if (asset.tokenProgram !== 'native') {
     const programId = tokenProgramFor(asset)
     const mint = new PublicKey(asset.mint)
     const source = await getTokenHolding(connection, gift.publicKey, asset)
     if (!source.exists || source.amount === 0n) throw new Error(`No ${asset.symbol} is sitting in this gift`)
     sweptTokenAmount = source.amount
-    sourceRentRecovered = source.accountLamports
     const receiverAta = ataFor(mint, receiver, programId)
+    const transferInstruction = await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, gift.publicKey, source.amount, asset.decimals, programId)
     if ((await connection.getAccountInfo(receiverAta)) === null) {
       receiverRentCost = await connection.getMinimumBalanceForRentExemption(source.accountSpace)
       instructions.push(createAssociatedTokenAccountInstruction(gift.publicKey, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
     }
-    instructions.push(await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, gift.publicKey, source.amount, asset.decimals, programId))
-    instructions.push(createCloseAccountInstruction(source.ata, gift.publicKey, gift.publicKey, [], programId))
+    instructions.push(transferInstruction)
+    instructions.push(createCloseAccountInstruction(source.ata, receiver, gift.publicKey, [], programId))
   }
 
   if (metadataMemo) {
@@ -306,8 +303,7 @@ export async function buildSweepTransaction(
   const draftMessage = new TransactionMessage({ payerKey: gift.publicKey, recentBlockhash: blockhash, instructions }).compileToV0Message()
   const fee = (await connection.getFeeForMessage(draftMessage, 'confirmed')).value ?? 10_000
   const balance = await connection.getBalance(gift.publicKey)
-  const lockedRentDelta = Math.max(0, receiverRentCost - sourceRentRecovered)
-  const sweptSolLamports = Math.max(0, balance - lockedRentDelta - fee - SWEEP_SAFETY_LAMPORTS)
+  const sweptSolLamports = Math.max(0, balance - receiverRentCost - fee)
 
   instructions[instructions.length - 1] = SystemProgram.transfer({ fromPubkey: gift.publicKey, toPubkey: receiver, lamports: sweptSolLamports })
   const message = new TransactionMessage({ payerKey: gift.publicKey, recentBlockhash: blockhash, instructions }).compileToV0Message()

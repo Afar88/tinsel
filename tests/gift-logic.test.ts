@@ -174,7 +174,7 @@ describe('transaction construction', () => {
       const built = await buildSweepTransaction(connection, gift, receiver, asset.symbol, JSON.stringify({ tinsel: 1, asset: asset.symbol }))
       if (asset.tokenProgram !== 'native') expect(built.transaction.message.compiledInstructions[2]?.data[0]).toBe(12)
       expect(built.transaction.serialize().length).toBeLessThan(1232)
-      expect(built.sweptSolLamports).toBeGreaterThan(0)
+      expect(built.sweptSolLamports).toBe(asset.tokenProgram === 'native' ? 5_495_000 : 3_455_720)
     }
   })
 })
