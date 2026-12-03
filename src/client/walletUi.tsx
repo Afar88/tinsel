@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
 import { WalletReadyState } from '@solana/wallet-adapter-base'
@@ -36,6 +36,119 @@ export function BottomSheet({ title, onClose, children, sample }: { title: strin
       </section>
     </div>,
     document.body,
+  )
+}
+
+
+let nextInfoTipId = 1
+
+export function InfoTip({ text }: { text: string }) {
+  const [id] = useState(() => nextInfoTipId++)
+  const [open, setOpen] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const [position, setPosition] = useState({ left: 12, top: 12, width: 260 })
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+
+  const close = useCallback(() => {
+    setOpen(false)
+    setPinned(false)
+  }, [])
+
+  const updatePosition = useCallback(() => {
+    const button = buttonRef.current
+    if (!button) return
+    const rect = button.getBoundingClientRect()
+    const width = Math.min(260, window.innerWidth - 24)
+    const left = Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 12), window.innerWidth - width - 12)
+    const popoverHeight = popoverRef.current?.offsetHeight ?? 96
+    const tabbar = document.querySelector('.tabbar')
+    const bottomReserved = (tabbar?.getBoundingClientRect().height ?? 0) + 16
+    const belowTop = rect.bottom + 8
+    const aboveTop = rect.top - popoverHeight - 8
+    const fitsBelow = belowTop + popoverHeight <= window.innerHeight - bottomReserved
+    const top = !fitsBelow && aboveTop >= 8 ? aboveTop : Math.min(belowTop, Math.max(8, window.innerHeight - bottomReserved - popoverHeight))
+    setPosition({ left, top, width })
+  }, [])
+
+  const show = useCallback((pin: boolean) => {
+    window.dispatchEvent(new CustomEvent('tinsel-infotip-open', { detail: id }))
+    setPinned(pin)
+    setOpen(true)
+  }, [id])
+
+  useEffect(() => {
+    const closeOther = (event: Event) => {
+      if ((event as CustomEvent).detail !== id) close()
+    }
+    window.addEventListener('tinsel-infotip-open', closeOther)
+    return () => window.removeEventListener('tinsel-infotip-open', closeOther)
+  }, [close, id])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const keyListener = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    const pointerListener = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!buttonRef.current?.contains(target) && !popoverRef.current?.contains(target)) close()
+    }
+    const closeOnMove = () => close()
+    document.addEventListener('keydown', keyListener)
+    document.addEventListener('pointerdown', pointerListener)
+    document.addEventListener('click', pointerListener)
+    window.addEventListener('resize', closeOnMove)
+    window.addEventListener('scroll', closeOnMove, true)
+    return () => {
+      document.removeEventListener('keydown', keyListener)
+      document.removeEventListener('pointerdown', pointerListener)
+      document.removeEventListener('click', pointerListener)
+      window.removeEventListener('resize', closeOnMove)
+      window.removeEventListener('scroll', closeOnMove, true)
+    }
+  }, [close, open])
+
+  useLayoutEffect(() => {
+    if (open) updatePosition()
+  }, [open, text, updatePosition])
+
+  const hoverCapable = () => window.matchMedia('(hover: hover)').matches
+
+  return (
+    <span className="info-tip-wrap">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="info-tip"
+        aria-label={text}
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (open && pinned) close()
+          else show(true)
+        }}
+        onMouseEnter={() => { if (hoverCapable()) show(false) }}
+        onMouseLeave={() => { if (!pinned) close() }}
+      >
+        <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+          <circle cx="9" cy="9" r="9" fill="#ffd166" />
+          <circle cx="9" cy="5" r="1.15" fill="#102016" />
+          <path d="M9 7.35c.62 0 1.05.43 1.05 1v4.35c0 .57-.43 1-1.05 1s-1.05-.43-1.05-1V8.35c0-.57.43-1 1.05-1Z" fill="#102016" />
+        </svg>
+      </button>
+      {open && createPortal(
+        <div
+          ref={popoverRef}
+          className="info-popover"
+          role="tooltip"
+          style={{ left: position.left, top: position.top, width: position.width }}
+          onMouseEnter={() => { if (hoverCapable()) setOpen(true) }}
+          onMouseLeave={() => { if (!pinned) close() }}
+        >
+          {text}
+        </div>,
+        document.body,
+      )}
+    </span>
   )
 }
 
@@ -182,7 +295,7 @@ export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
 
   return (
     <section className="panel wallet-card">
-      <div className="section-heading"><h2>Your wallet</h2><span className="info-tip" title="Connect only to send a gift. Receivers do not need a wallet." tabIndex={0}>ⓘ</span></div>
+      <div className="section-heading"><h2>Your wallet</h2><InfoTip text="Connect only to send a gift. Receivers do not need a wallet." /></div>
       {!wallet.publicKey ? (
         <>
           <p className="plain-english">Connect to send a gift. Your friend needs nothing.</p>
@@ -192,7 +305,7 @@ export function WalletPanel({ onSendGift }: { onSendGift: () => void }) {
         <>
           <div className="balance-grid">
             <div className="balance-tile"><span>USDC</span><strong>{usdc === null ? '—' : formatTokenAmount(usdc)}</strong></div>
-            <div className="balance-tile"><span>SOL <span className="info-tip" title="A tiny bit of SOL pays network fees" tabIndex={0}>ⓘ</span></span><strong>{sol === null ? '—' : formatTokenAmount(sol)}</strong></div>
+            <div className="balance-tile"><span>SOL <InfoTip text="A tiny bit of SOL pays network fees." /></span><strong>{sol === null ? '—' : formatTokenAmount(sol)}</strong></div>
           </div>
           {usdc === 0 && <p className="fallback-note">Add a few USDC to send a gift.</p>}
           {sol === 0 && <p className="fallback-note">Add a tiny bit of SOL for network fees.</p>}

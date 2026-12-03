@@ -21,7 +21,7 @@ import {
 } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import { rememberReceivedGift } from './privyStorage'
-import { BottomSheet, ToastHost, WalletConnectSheet, WalletPanel, toast } from './walletUi'
+import { BottomSheet, InfoTip, ToastHost, WalletConnectSheet, WalletPanel, toast } from './walletUi'
 import { PriceChart } from './PriceChart'
 import './App.css'
 
@@ -70,10 +70,6 @@ function chipAssetName(asset: { kind: string; name: string; symbol: string }): s
   if (asset.kind === 'stock') return `${asset.name.replace(' xStock', '')} stock`
   if (asset.kind === 'gold') return asset.name
   return asset.name
-}
-
-function InfoTip({ text }: { text: string }) {
-  return <span className="info-tip" role="note" tabIndex={0} title={text} aria-label={text}>ⓘ</span>
 }
 
 function Sparkline({ points }: { points: PricePoint[] }) {
@@ -280,7 +276,7 @@ function SentPanel() {
   const copy = async (url: string) => { await navigator.clipboard.writeText(url); toast('Gift link copied.') }
   return (
     <section className="panel">
-      <div className="section-heading"><h2>Sent gifts</h2><span className="info-tip" title="These are gifts created in this browser. Other browsers cannot see them." tabIndex={0}>ⓘ</span></div>
+      <div className="section-heading"><h2>Sent gifts</h2><InfoTip text="These are gifts created in this browser. Other browsers cannot see them." /></div>
       {items.length === 0 ? <p className="plain-english">Gifts you create in this browser will appear here.</p> : (
         <div className="sent-list">{items.map((item) => (
           <article className="sent-row" key={item.gift}>
