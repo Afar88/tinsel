@@ -849,6 +849,10 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
               <div className="success-box">
                 <strong>Gift claimed.</strong>
                 <a href={explorerTxUrl(claimSignature)} target="_blank" rel="noreferrer">View the Solana transaction</a>
+                <div className="success-actions">
+                  <a className="primary-action" href="/me">Open My gifts</a>
+                  <a className="secondary-action" href="/">Back to Tinsel</a>
+                </div>
               </div>
             )}
             {giftLooksEmpty && <p className="fallback-note">This gift account does not currently hold {asset.symbol}; it may already have been claimed.</p>}

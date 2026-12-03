@@ -649,6 +649,8 @@ textarea { min-height: 108px; resize: vertical; }
   color: #91e8b7;
   background: rgba(57, 217, 138, 0.1);
 }
+.success-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.success-actions a { display: inline-flex; align-items: center; justify-content: center; margin-top: 0; text-decoration: none; text-align: center; }
 .small-print { margin-top: 12px; color: #91a89a; font-size: 0.84rem; }
 
 .tinsel-layer {
