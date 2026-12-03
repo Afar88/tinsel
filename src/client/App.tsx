@@ -473,7 +473,7 @@ function SendPage() {
           <div className="panel">
             <div className="step-label">Gift</div>
             <label className="field-label amount-label">Amount
-              <div className="amount-row"><span>$</span><input type="number" min="1" max="50" step="0.01" value={amount ?? ''} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" /><input type="range" min="1" max="50" step="0.01" value={amount ?? 5} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" /></div>
+              <div className="amount-row"><span>$</span><input type="number" inputMode="decimal" min="1" max="50" step="0.01" value={amount ?? ''} onChange={(event) => updateAmount(event.target.value)} aria-label="Gift amount in dollars" placeholder="5" /></div>
             </label>
             <div className="quick-picks">{[1,5,10,25,50].map((quickAmount) => <button key={quickAmount} type="button" className={amount === quickAmount ? 'quick-pick selected' : 'quick-pick'} onClick={() => updateAmount(String(quickAmount))}>${quickAmount}</button>)}</div>
             {amountNotice && <p className="fallback-note amount-note">{amountNotice}</p>}
