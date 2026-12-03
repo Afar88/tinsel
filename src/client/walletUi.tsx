@@ -111,7 +111,6 @@ export function InfoTip({ text }: { text: string }) {
     if (open) updatePosition()
   }, [open, text, updatePosition])
 
-  const hoverCapable = () => window.matchMedia('(hover: hover)').matches
 
   return (
     <span className="info-tip-wrap">
@@ -126,7 +125,7 @@ export function InfoTip({ text }: { text: string }) {
           if (open && pinned) close()
           else show(true)
         }}
-        onMouseEnter={() => { if (hoverCapable()) show(false) }}
+        onMouseEnter={() => show(false)}
         onMouseLeave={() => { if (!pinned) close() }}
       >
         <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
@@ -141,7 +140,7 @@ export function InfoTip({ text }: { text: string }) {
           className="info-popover"
           role="tooltip"
           style={{ left: position.left, top: position.top, width: position.width }}
-          onMouseEnter={() => { if (hoverCapable()) setOpen(true) }}
+          onMouseEnter={() => setOpen(true)}
           onMouseLeave={() => { if (!pinned) close() }}
         >
           {text}
