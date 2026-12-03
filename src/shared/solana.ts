@@ -13,6 +13,7 @@ import {
   Keypair,
   PublicKey,
   SystemProgram,
+  Transaction,
   TransactionMessage,
   VersionedTransaction,
   TransactionInstruction,
@@ -78,7 +79,7 @@ export async function buildFundingTransaction(
   gift: PublicKey,
   assetSymbol: string,
   usdAmount: number,
-): Promise<VersionedTransaction> {
+): Promise<Transaction> {
   const usdcMint = new PublicKey(USDC_MINT)
   const senderUsdcAta = ataFor(usdcMint, sender, TOKEN_PROGRAM_ID)
   const giftUsdcAta = ataFor(usdcMint, gift, TOKEN_PROGRAM_ID)
@@ -94,12 +95,9 @@ export async function buildFundingTransaction(
   instructions.push(createTransferInstruction(senderUsdcAta, giftUsdcAta, sender, usdToUsdcBaseUnits(usdAmount), [], TOKEN_PROGRAM_ID))
 
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
-  const message = new TransactionMessage({
-    payerKey: sender,
-    recentBlockhash: blockhash,
-    instructions,
-  }).compileToV0Message()
-  return new VersionedTransaction(message)
+  const transaction = new Transaction({ feePayer: sender, recentBlockhash: blockhash })
+  transaction.add(...instructions)
+  return transaction
 }
 
 export interface JupiterQuote {
@@ -115,6 +113,35 @@ export interface JupiterQuote {
   [key: string]: unknown
 }
 
+const JUPITER_API_BASES = ['https://api.jup.ag', 'https://lite-api.jup.ag']
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 12_000): Promise<Response> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function fetchJupiter(path: string, init: RequestInit, label: string): Promise<Response> {
+  let lastError: unknown = null
+  for (let round = 0; round < 2; round += 1) {
+    for (const base of JUPITER_API_BASES) {
+      try {
+        const response = await fetchWithTimeout(`${base}${path}`, init)
+        if (response.ok) return response
+        lastError = new Error(`Jupiter ${label} failed: ${response.status}`)
+      } catch (error) {
+        lastError = error
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350 * (round + 1)))
+  }
+  throw lastError instanceof Error ? lastError : new Error(`Jupiter ${label} failed`)
+}
+
 export async function getJupiterQuote(inputMint: string, outputMint: string, amount: bigint, slippageBps = 100): Promise<JupiterQuote> {
   const params = new URLSearchParams({
     inputMint,
@@ -123,13 +150,12 @@ export async function getJupiterQuote(inputMint: string, outputMint: string, amo
     slippageBps: String(slippageBps),
     restrictIntermediateTokens: 'true',
   })
-  const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`)
-  if (!response.ok) throw new Error(`Jupiter quote failed: ${response.status}`)
+  const response = await fetchJupiter(`/swap/v1/quote?${params}`, {}, 'quote')
   return response.json() as Promise<JupiterQuote>
 }
 
 export async function getJupiterSwapTransaction(quote: JupiterQuote, userPublicKey: PublicKey): Promise<VersionedTransaction> {
-  const response = await fetch('https://api.jup.ag/swap/v1/swap', {
+  const response = await fetchJupiter('/swap/v1/swap', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -139,8 +165,7 @@ export async function getJupiterSwapTransaction(quote: JupiterQuote, userPublicK
       dynamicComputeUnitLimit: true,
       prioritizationFeeLamports: 'auto',
     }),
-  })
-  if (!response.ok) throw new Error(`Jupiter swap transaction failed: ${response.status}`)
+  }, 'swap transaction')
   const body = await response.json() as { swapTransaction?: string }
   if (!body.swapTransaction) throw new Error('Jupiter did not return a transaction')
   return VersionedTransaction.deserialize(base64ToBytes(body.swapTransaction))

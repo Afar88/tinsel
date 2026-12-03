@@ -1,10 +1,11 @@
+import { Keypair, PublicKey, type Connection } from '@solana/web3.js'
 import { clampGiftAmount, estimateTokenAmount, formatTokenAmount, formatUsd } from '../src/shared/format.js'
 import { describe, expect, it } from 'vitest'
-import { getAsset } from '../src/shared/assets'
+import { ASSETS, getAsset } from '../src/shared/assets'
 import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
 import { canReclaim, evaluateCountryClaim, isBlockedForAsset, reclaimAvailableAt } from '../src/shared/compliance'
 import { decodePayload, encodePayload, makeGiftUrl, parseGiftLocation, parseSecretFragment } from '../src/shared/gift'
-import { tokenAccountAmount } from '../src/shared/solana'
+import { ataFor, buildFundingTransaction, buildSweepTransaction, tokenAccountAmount, tokenProgramFor } from '../src/shared/solana'
 
 describe('gift link encoding', () => {
   it('keeps the secret in the URL fragment and round-trips public details', () => {
@@ -122,5 +123,51 @@ describe('gift formatting and amount bounds', () => {
     const amount = 1_189_486_170n
     for (let index = 0; index < 8; index += 1) data[64 + index] = Number((amount >> BigInt(index * 8)) & 255n)
     expect(tokenAccountAmount(data)).toBe(amount)
+  })
+})
+
+
+describe('transaction construction', () => {
+  const blockhash = '11111111111111111111111111111111'
+  const baseConnection = {
+    getLatestBlockhash: async () => ({ blockhash, lastValidBlockHeight: 1 }),
+  }
+
+  it('builds sender funding as a legacy transaction for broad wallet support', async () => {
+    const connection = { ...baseConnection, getAccountInfo: async () => null } as unknown as Connection
+    const transaction = await buildFundingTransaction(connection, Keypair.generate().publicKey, Keypair.generate().publicKey, 'AAPLx', 2)
+    expect(Array.isArray(transaction.instructions)).toBe(true)
+    expect(transaction.instructions.length).toBe(4)
+    expect(transaction.serialize({ requireAllSignatures: false, verifySignatures: false }).length).toBeLessThan(1232)
+  })
+
+  it('builds claim sweeps for every supported asset within transaction size limits', async () => {
+    const tokenAccountData = (amount: bigint) => {
+      const data = new Uint8Array(165)
+      for (let index = 0; index < 8; index += 1) data[64 + index] = Number((amount >> BigInt(index * 8)) & 255n)
+      return data
+    }
+
+    for (const asset of ASSETS) {
+      const gift = Keypair.generate()
+      const receiver = Keypair.generate().publicKey
+      const programId = tokenProgramFor(asset)
+      const sourceAta = asset.tokenProgram === 'native' ? null : ataFor(new PublicKey(asset.mint), gift.publicKey, programId).toBase58()
+      const connection = {
+        ...baseConnection,
+        getAccountInfo: async (key: PublicKey) => {
+          if (asset.tokenProgram !== 'native' && key.toBase58() === sourceAta) {
+            return { owner: programId, lamports: 2_039_280, data: tokenAccountData(1_000_000n), executable: false, rentEpoch: 0 }
+          }
+          return null
+        },
+        getMinimumBalanceForRentExemption: async () => 2_039_280,
+        getFeeForMessage: async () => ({ value: 5_000 }),
+        getBalance: async () => 5_500_000,
+      } as unknown as Connection
+      const built = await buildSweepTransaction(connection, gift, receiver, asset.symbol, JSON.stringify({ tinsel: 1, asset: asset.symbol }))
+      expect(built.transaction.serialize().length).toBeLessThan(1232)
+      expect(built.sweptSolLamports).toBeGreaterThan(0)
+    }
   })
 })
