@@ -5,7 +5,7 @@ import { ASSETS, USDC_MINT, getAsset, requiresCountryCheck } from '../shared/ass
 import { buildClaimPlan, validateSendAmount } from '../shared/claim'
 import { canReclaim, reclaimAvailableAt } from '../shared/compliance'
 import { clampGiftAmount, estimateTokenAmount, formatTokenAmount, formatUsd } from '../shared/format.js'
-import { makeGiftUrl, parseGiftPath, parseSecretFragment, type GiftPublicPayload } from '../shared/gift.js'
+import { encryptGiftMetadata, loadEncryptedGiftPayload, makeShortGiftUrl, parseGiftPath, parseSecretFragment, type GiftPublicPayload } from '../shared/gift.js'
 import type { AssetInfo, PricePoint, PriceQuote } from '../shared/market.js'
 import {
   ESTIMATED_GIFT_SOL_LAMPORTS,
@@ -222,10 +222,42 @@ function Footer() {
   return <footer className="site-footer">Tinsel is made for first-time crypto owners.</footer>
 }
 
+function ShortGiftRoute() {
+  const { connection } = useConnection()
+  const secretKey = parseSecretFragment(window.location.hash)
+  const [payload, setPayload] = useState<GiftPublicPayload | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!secretKey) return
+    let active = true
+    loadEncryptedGiftPayload(connection, secretKey)
+      .then((loaded) => { if (active) setPayload(loaded) })
+      .catch(() => { if (active) setError('The gift details are not visible on Solana yet. Check your connection, then refresh this complete link.') })
+    return () => { active = false }
+  }, [connection, secretKey])
+
+  if (payload) return <GiftPage payload={payload} />
+
+  return (
+    <main className="page-shell">
+      <nav className="topbar"><a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a></nav>
+      <section className="panel not-found-panel">
+        <p className="eyebrow">Gift link</p>
+        <h1>{!secretKey ? 'This gift link is missing its secret half.' : error ? 'This gift is not ready yet.' : 'Opening your gift…'}</h1>
+        <p className="plain-english">{!secretKey ? 'Ask the sender to copy and resend the complete link, including everything after #.' : error || 'Tinsel is privately reading the gift details from Solana.'}</p>
+        {!secretKey && <a className="primary-link" href="/demo">Try a sample gift instead</a>}
+      </section>
+      <Footer />
+    </main>
+  )
+}
+
 function App() {
   const payload = useMemo(() => parseGiftPath(window.location.pathname), [])
   if (window.location.pathname === '/demo') return <DemoGiftPage />
   if (window.location.pathname === '/me') return <MyGiftsRoute />
+  if (window.location.pathname === '/g' || window.location.pathname === '/g/') return <ShortGiftRoute />
   if (payload) return <GiftPage payload={payload} />
   if (window.location.pathname.startsWith('/g/')) {
     return <main className="page-shell"><nav className="topbar"><a className="brand" href="/"><span className="brand-mark">✦</span>Tinsel</a></nav><section className="panel not-found-panel"><p className="eyebrow">Incomplete gift link</p><h1>This gift link is missing its secret half.</h1><p className="plain-english">Ask the sender to copy and resend the complete link, including everything after #.</p><a className="primary-link" href="/demo">Try a sample gift instead</a></section><Footer /></main>
@@ -374,6 +406,7 @@ function SendPage() {
     const sender = wallet.publicKey
     const giftAmount = amount ?? 0
     const giftKeypair = Keypair.generate()
+    const giftSecret = secretFromKeypair(giftKeypair)
     const payload: GiftPublicPayload = {
       v: 1,
       gift: giftKeypair.publicKey.toBase58(),
@@ -386,7 +419,7 @@ function SendPage() {
       ...(recipient.trim() ? { recipient: recipient.trim().slice(0, 32) } : {}),
     }
     const finishGift = () => {
-      const url = makeGiftUrl(window.location.origin, payload, secretFromKeypair(giftKeypair))
+      const url = makeShortGiftUrl(window.location.origin, giftSecret)
       setGiftUrl(url)
       saveSentGift({ url, gift: payload.gift, asset: payload.asset, usd: payload.usd, sentAt: payload.sentAt })
       setProgress((current) => current?.map((step) => ({ ...step, state: 'done' })) ?? null)
@@ -397,7 +430,8 @@ function SendPage() {
       setProgress([{ label: 'Fund gift', state: 'active' }, { label: 'Swap asset', state: 'waiting' }, { label: 'Link ready', state: 'waiting' }])
       setBusy('Preparing your gift…')
       setBusy('Ask your wallet to fund the gift…')
-      const fundingTransaction = await buildFundingTransaction(connection, sender, giftKeypair.publicKey, asset.symbol, giftAmount)
+      const metadataMemo = await encryptGiftMetadata(payload, giftSecret)
+      const fundingTransaction = await buildFundingTransaction(connection, sender, giftKeypair.publicKey, asset.symbol, giftAmount, metadataMemo)
       const signature = await wallet.sendTransaction(fundingTransaction, connection)
       await connection.confirmTransaction(signature, 'confirmed')
       setFundingSignature(signature)
@@ -841,6 +875,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
               </div>
             )}
             {embeddedAddress && <label className="address-label">Receiving Solana address<input value={embeddedAddress} disabled /></label>}
+            <p className="small-print claim-my-gifts-line">Already claimed with Google or email? <a href="/me">Open My gifts</a></p>
 
             <button type="button" className="primary-action" disabled={Boolean(busy) || !destination || claimSignature.length > 0 || giftLooksEmpty} onClick={claim}>
               {busy ?? (claimPlan.mode === 'usdc-fallback' ? 'Claim as digital dollars (USDC)' : `Claim ${asset.symbol}`)}

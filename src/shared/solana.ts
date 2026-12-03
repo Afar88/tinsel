@@ -54,11 +54,14 @@ export function ataFor(mint: PublicKey, owner: PublicKey, programId: PublicKey):
 }
 
 export function keypairFromSecret(secretKey: string): Keypair {
-  return Keypair.fromSecretKey(bs58.decode(secretKey))
+  const decoded = bs58.decode(secretKey)
+  if (decoded.length === 64) return Keypair.fromSecretKey(decoded)
+  if (decoded.length === 32) return Keypair.fromSeed(decoded)
+  throw new Error('Gift secret is invalid')
 }
 
 export function secretFromKeypair(keypair: Keypair): string {
-  return bs58.encode(keypair.secretKey)
+  return bs58.encode(keypair.secretKey.slice(0, 32))
 }
 
 export function uiAmountToBaseUnits(amount: number, decimals: number): bigint {
@@ -85,6 +88,7 @@ export async function buildFundingTransaction(
   gift: PublicKey,
   assetSymbol: string,
   usdAmount: number,
+  metadataMemo?: string,
 ): Promise<Transaction> {
   const usdcMint = new PublicKey(USDC_MINT)
   const senderUsdcAta = ataFor(usdcMint, sender, TOKEN_PROGRAM_ID)
@@ -99,6 +103,9 @@ export async function buildFundingTransaction(
   }
 
   instructions.push(createTransferInstruction(senderUsdcAta, giftUsdcAta, sender, usdToUsdcBaseUnits(usdAmount), [], TOKEN_PROGRAM_ID))
+  if (metadataMemo) {
+    instructions.push(new TransactionInstruction({ keys: [], programId: MEMO_PROGRAM_ID, data: new TextEncoder().encode(metadataMemo) as Buffer }))
+  }
 
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
   const transaction = new Transaction({ feePayer: sender, recentBlockhash: blockhash })

@@ -1,12 +1,13 @@
 import { MintLayout } from '@solana/spl-token'
+import bs58 from 'bs58'
 import { Keypair, PublicKey, type Connection } from '@solana/web3.js'
 import { clampGiftAmount, estimateTokenAmount, formatTokenAmount, formatUsd } from '../src/shared/format.js'
 import { describe, expect, it } from 'vitest'
 import { ASSETS, getAsset } from '../src/shared/assets'
 import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
 import { canReclaim, evaluateCountryClaim, isBlockedForAsset, reclaimAvailableAt } from '../src/shared/compliance'
-import { decodePayload, encodePayload, makeGiftUrl, parseGiftLocation, parseSecretFragment } from '../src/shared/gift'
-import { ataFor, buildFundingTransaction, buildSweepTransaction, tokenAccountAmount, tokenProgramFor } from '../src/shared/solana'
+import { decodePayload, decryptGiftMetadata, encodePayload, encryptGiftMetadata, loadEncryptedGiftPayload, makeGiftUrl, makeShortGiftUrl, parseGiftLocation, parseSecretFragment } from '../src/shared/gift'
+import { ataFor, buildFundingTransaction, buildSweepTransaction, keypairFromSecret, secretFromKeypair, tokenAccountAmount, tokenProgramFor } from '../src/shared/solana'
 
 describe('gift link encoding', () => {
   it('keeps the secret in the URL fragment and round-trips public details', () => {
@@ -29,6 +30,79 @@ describe('gift link encoding', () => {
     expect(url.split('#')[0]).not.toContain('secret-in-fragment')
     expect(parseGiftLocation(parsed.pathname, parsed.hash)?.secretKey).toBe('secret-in-fragment')
     expect(parseSecretFragment(parsed.hash)).toBe('secret-in-fragment')
+  })
+
+  it('creates short encrypted links while keeping metadata private and recoverable', async () => {
+    const giftKeypair = Keypair.generate()
+    const secret = secretFromKeypair(giftKeypair)
+    expect(secret.length).toBeLessThanOrEqual(44)
+    expect(keypairFromSecret(secret).publicKey.equals(giftKeypair.publicKey)).toBe(true)
+    const payload = {
+      v: 1 as const,
+      gift: giftKeypair.publicKey.toBase58(),
+      asset: 'AAPLx',
+      usd: 12.34,
+      sentAt: 1767225600000,
+      note: 'Happy holidays',
+      card: 'evergreen',
+      recipient: 'Ada',
+    }
+    const memo = await encryptGiftMetadata(payload, secret)
+    expect(memo).not.toContain('Happy holidays')
+    expect(memo).not.toContain('Ada')
+    expect(await decryptGiftMetadata(memo, secret, payload.gift)).toEqual(payload)
+    const url = makeShortGiftUrl('https://tinsel.example', secret)
+    expect(url).toBe(`https://tinsel.example/g#k=${secret}`)
+    expect(url.length).toBeLessThan(100)
+    expect(url.split('#')[0]).not.toContain(secret)
+  })
+
+  it('loads encrypted short-link metadata from a Solana memo transaction', async () => {
+    const giftKeypair = Keypair.generate()
+    const secret = secretFromKeypair(giftKeypair)
+    const payload = {
+      v: 1 as const,
+      gift: giftKeypair.publicKey.toBase58(),
+      asset: 'USDC',
+      usd: 5,
+      sentAt: 1767225600000,
+      note: 'Private note',
+      card: 'confetti',
+      recipient: 'Ada',
+    }
+    const memo = await encryptGiftMetadata(payload, secret)
+    const connection = {
+      getSignaturesForAddress: async () => [{ signature: 'funding-signature' }],
+      getParsedTransaction: async () => ({ transaction: { message: { instructions: [{ parsed: memo }] } }, meta: { innerInstructions: [] } }),
+    } as unknown as Connection
+    expect(await loadEncryptedGiftPayload(connection, secret)).toEqual(payload)
+  })
+
+  it('still accepts legacy 64-byte gift secrets', () => {
+    const giftKeypair = Keypair.generate()
+    const legacySecret = bs58.encode(giftKeypair.secretKey)
+    expect(keypairFromSecret(legacySecret).publicKey.equals(giftKeypair.publicKey)).toBe(true)
+  })
+
+  it('keeps encrypted funding memos within transaction size limits even with long notes', async () => {
+    const connection = { getLatestBlockhash: async () => ({ blockhash: '11111111111111111111111111111111', lastValidBlockHeight: 1 }), getAccountInfo: async () => null } as unknown as Connection
+    const giftKeypair = Keypair.generate()
+    const secret = secretFromKeypair(giftKeypair)
+    const payload = {
+      v: 1 as const,
+      gift: giftKeypair.publicKey.toBase58(),
+      asset: 'USDC',
+      usd: 12.34,
+      sentAt: 1767225600000,
+      note: 'x'.repeat(160),
+      card: 'evergreen',
+      sender: Keypair.generate().publicKey.toBase58(),
+      recipient: 'A very long recipient name here',
+    }
+    const memo = await encryptGiftMetadata(payload, secret)
+    const transaction = await buildFundingTransaction(connection, Keypair.generate().publicKey, giftKeypair.publicKey, 'USDC', 12.34, memo)
+    expect(transaction.instructions.length).toBe(5)
+    expect(transaction.serialize({ requireAllSignatures: false, verifySignatures: false }).length).toBeLessThan(1232)
   })
 
   it('rejects amounts outside the gift range', () => {

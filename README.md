@@ -72,7 +72,7 @@ Tinsel is a real Solana mainnet app:
 - **SPL and Token-2022 transfers** — USDC, BONK, and JUP use the SPL Token program; xStocks and Solana PAXG use Token-2022. Claims create the receiver’s associated token account when needed and sweep the full token balance.
 - **SOL gifts** — SOL is priced and swapped through wrapped SOL, with Jupiter’s SOL wrapping/unwrapping support.
 - **Receiver pays nothing** — the gift keypair is the fee payer and funds the receiver token account rent.
-- **Secret stays client-side** — each gift has its own new keypair. The secret key is encoded only in the URL fragment after `#`. Fragments are not sent in normal HTTP requests, so the Tinsel server never receives or stores the key.
+- **Short private links** — each gift has its own new keypair. The gift details are encrypted with that key and stored in a Solana memo, so the shared link can stay short. The secret key is encoded only in the URL fragment after `#`; fragments are not sent in normal HTTP requests, so the Tinsel server never receives or stores the key.
 - **Claiming** — the browser uses the fragment key locally to sign a sweep transaction to the receiver’s Privy embedded wallet, connected wallet, or pasted address.
 - **Reclaiming** — the sender can open the complete link with the sender wallet connected and reclaim an unclaimed gift after seven days.
 - **Blink** — `/actions.json` maps `/g/*` gift pages to `/api/actions/gift/*`. The Action returns unwrap metadata and a safe deep link. It deliberately does not ask the server to sign a claim transaction, because the gift key must remain only in the receiver’s URL fragment.
@@ -150,7 +150,7 @@ npm test
 
 The test suite covers:
 
-- gift-link encoding and keeping the secret in the fragment;
+- legacy and short gift-link encoding, encrypted metadata round-trips, and keeping the secret in the fragment;
 - send amount validation;
 - stock country blocking for the US, UK, Canada, and Australia;
 - PAXG EU blocking;
