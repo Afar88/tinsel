@@ -4,6 +4,7 @@ import { getAsset } from '../src/shared/assets'
 import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
 import { canReclaim, evaluateCountryClaim, isBlockedForAsset, reclaimAvailableAt } from '../src/shared/compliance'
 import { decodePayload, encodePayload, makeGiftUrl, parseGiftLocation, parseSecretFragment } from '../src/shared/gift'
+import { tokenAccountAmount } from '../src/shared/solana'
 
 describe('gift link encoding', () => {
   it('keeps the secret in the URL fragment and round-trips public details', () => {
@@ -113,5 +114,12 @@ describe('gift formatting and amount bounds', () => {
     expect(formatUsd(0.0000214)).toBe('$0.0000214')
     expect(formatUsd(352.621)).toBe('$352.62')
     expect(formatTokenAmount(46_450_123.19768)).toBe('46.45M')
+  })
+
+  it('reads SPL token amounts directly from account data', () => {
+    const data = new Uint8Array(165)
+    const amount = 1_189_486_170n
+    for (let index = 0; index < 8; index += 1) data[64 + index] = Number((amount >> BigInt(index * 8)) & 255n)
+    expect(tokenAccountAmount(data)).toBe(amount)
   })
 })
