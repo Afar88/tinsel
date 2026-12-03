@@ -825,3 +825,5 @@ textarea { min-height: 108px; resize: vertical; }
 .progress-step.stopped strong, .progress-step.stopped small { color: #ff5c7a; }
 @media (max-width: 520px) { .pocket-shell { width: min(100% - 18px, 720px); } .sent-row { grid-template-columns: 1fr; } .sent-row .secondary-action { width: 100%; } }
 .wallet-standard-note { margin: 12px 0 0; }
+.gift-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.gift-action-row .secondary-action { margin-top: 0; padding: 8px 12px; font-size: .82rem; box-shadow: none; }

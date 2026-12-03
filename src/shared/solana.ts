@@ -266,6 +266,38 @@ async function createSweepTokenTransferInstruction(
   return instruction
 }
 
+
+export async function buildOwnerTransferTransaction(
+  connection: Connection,
+  owner: PublicKey,
+  receiver: PublicKey,
+  assetSymbol: string,
+  amountUi: number,
+): Promise<VersionedTransaction> {
+  const asset = assetBySymbol.get(assetSymbol)
+  if (!asset) throw new Error(`Unsupported asset: ${assetSymbol}`)
+  if (!Number.isFinite(amountUi) || amountUi <= 0) throw new Error('Enter an amount above zero')
+  const instructions: TransactionInstruction[] = [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2_000 })]
+  if (asset.tokenProgram === 'native') {
+    instructions.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: uiAmountToBaseUnits(amountUi, 9) }))
+  } else {
+    const programId = tokenProgramFor(asset)
+    const mint = new PublicKey(asset.mint)
+    const source = await getTokenHolding(connection, owner, asset)
+    if (!source.exists || source.amount === 0n) throw new Error(`No ${asset.symbol} is available in this wallet`)
+    const amount = uiAmountToBaseUnits(amountUi, asset.decimals)
+    if (amount > source.amount) throw new Error(`This wallet does not have enough ${asset.symbol}`)
+    const receiverAta = ataFor(mint, receiver, programId)
+    if ((await connection.getAccountInfo(receiverAta)) === null) {
+      instructions.push(createAssociatedTokenAccountInstruction(owner, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
+    }
+    instructions.push(await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, owner, amount, asset.decimals, programId))
+  }
+  const { blockhash } = await connection.getLatestBlockhash('confirmed')
+  const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()
+  return new VersionedTransaction(message)
+}
+
 export interface SweepBuildResult {
   transaction: VersionedTransaction
   sweptTokenAmount: bigint

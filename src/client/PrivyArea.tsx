@@ -5,9 +5,10 @@ import { useConnection } from '@solana/wallet-adapter-react'
 import { BottomSheet } from './walletUi'
 import { PublicKey } from '@solana/web3.js'
 import bs58 from 'bs58'
-import { ASSETS, getAsset } from '../shared/assets'
+import { ASSETS, USDC_MINT, getAsset } from '../shared/assets'
 import type { AssetInfo, PricePoint } from '../shared/market.js'
 import { formatTokenAmount, formatUsd } from '../shared/format'
+import { buildOwnerTransferTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, uiAmountToBaseUnits } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import type { StoredGift } from './privyStorage'
 
@@ -62,11 +63,50 @@ export function PrivyClaimControls({ onAddress }: { onAddress: (address: string)
   )
 }
 
-function ReceivedGiftRow({ gift, price, change }: { gift: StoredGift; price?: number; change?: number }) {
+type EmbeddedWallet = NonNullable<ReturnType<typeof embeddedWallet>>
+
+function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; price?: number; change?: number; embedded: EmbeddedWallet }) {
+  const { connection } = useConnection()
   const asset = getAsset(gift.asset)
   const [info, setInfo] = useState<AssetInfo | null>(null)
+  const [sheet, setSheet] = useState<'send' | 'convert' | null>(null)
+  const [destination, setDestination] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [signature, setSignature] = useState('')
   useEffect(() => { fetchAssetInfo(asset.mint).then(setInfo).catch(() => {}) }, [asset.mint])
   const nowValue = price ? gift.tokenAmount * price : null
+
+  const signAndSend = async (transaction: { serialize: () => Uint8Array }) => {
+    const result = await embedded.signAndSendTransaction({ transaction: transaction.serialize(), chain: 'solana:mainnet', options: { commitment: 'confirmed' } })
+    setSignature(bs58.encode(result.signature))
+  }
+
+  const sendAll = async () => {
+    setError('')
+    try {
+      setBusy(true)
+      const receiver = new PublicKey(destination.trim())
+      const transaction = await buildOwnerTransferTransaction(connection, new PublicKey(embedded.address), receiver, gift.asset, gift.tokenAmount)
+      await signAndSend(transaction)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The gift could not be sent.')
+    } finally { setBusy(false) }
+  }
+
+  const convertAll = async () => {
+    setError('')
+    try {
+      setBusy(true)
+      const amount = uiAmountToBaseUnits(gift.tokenAmount, asset.decimals)
+      const quote = await getJupiterQuote(asset.mint, USDC_MINT, amount)
+      const swap = await getJupiterSwapTransaction(quote, new PublicKey(embedded.address))
+      await signAndSend(swap)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The gift could not be changed to USDC.')
+    } finally { setBusy(false) }
+  }
+
   return (
     <article className="my-gift-card">
       {info?.imageUrl && <img src={info.imageUrl} alt="" className="asset-logo" />}
@@ -74,12 +114,33 @@ function ReceivedGiftRow({ gift, price, change }: { gift: StoredGift; price?: nu
         <strong>{formatTokenAmount(gift.tokenAmount)} {asset.symbol}</strong>
         <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}% since received`}</span>
         <small>From {gift.sender ? `${gift.sender.slice(0, 4)}…${gift.sender.slice(-4)}` : 'a friend'} · {gift.note || 'No note'}</small>
+        <div className="gift-action-row">
+          <button type="button" className="secondary-action" onClick={() => { setSheet('send'); setSignature(''); setError('') }}>Send</button>
+          {gift.asset !== 'USDC' && <button type="button" className="secondary-action" onClick={() => { setSheet('convert'); setSignature(''); setError('') }}>Change to USDC</button>}
+        </div>
       </div>
+      {sheet && <BottomSheet title={sheet === 'send' ? `Send ${asset.symbol}` : `Change ${asset.symbol} to USDC`} onClose={() => setSheet(null)}>
+        {signature ? (
+          <div className="success-box"><strong>{sheet === 'send' ? 'Gift sent.' : 'Gift changed to USDC.'}</strong><a href={explorerTxUrl(signature)} target="_blank" rel="noreferrer">View the Solana transaction</a></div>
+        ) : sheet === 'send' ? (
+          <>
+            <p className="plain-english">Send the full gift amount to another Solana wallet. Network fees are tiny and come from this wallet.</p>
+            <label className="address-label">Receiving Solana address<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Paste a Solana address" /></label>
+            <button type="button" className="primary-action" disabled={busy || !destination.trim()} onClick={sendAll}>{busy ? 'Sending…' : `Send all ${asset.symbol}`}</button>
+          </>
+        ) : (
+          <>
+            <p className="plain-english">Change the full gift into digital dollars (USDC). You can keep it here afterward; no private key is needed.</p>
+            <button type="button" className="primary-action" disabled={busy} onClick={convertAll}>{busy ? 'Changing…' : `Change all to USDC`}</button>
+          </>
+        )}
+        {error && <p className="form-error">{error}</p>}
+      </BottomSheet>}
     </article>
   )
 }
 
-function ReceivedGiftWithMarket({ gift }: { gift: StoredGift }) {
+function ReceivedGiftWithMarket({ gift, embedded }: { gift: StoredGift; embedded: EmbeddedWallet }) {
   const asset = getAsset(gift.asset)
   const [price, setPrice] = useState<number>()
   const [change, setChange] = useState<number>()
@@ -94,7 +155,7 @@ function ReceivedGiftWithMarket({ gift }: { gift: StoredGift }) {
     }).catch(() => {})
     return () => { active = false }
   }, [asset.mint, gift.sentAt])
-  return <ReceivedGiftRow gift={gift} price={price} change={change} />
+  return <ReceivedGiftRow gift={gift} price={price} change={change} embedded={embedded} />
 }
 
 const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
@@ -186,7 +247,7 @@ export function MyGiftsPrivyPage() {
       {embedded && (
         <>
           <p className="plain-english">Wallet {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p>
-          {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} />)}
+          {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} embedded={embedded} />)}
           <p className="attribution">Data by CoinGecko API</p>
           <div className="export-box">
             <strong>You are signed in — your crypto is already here</strong>
