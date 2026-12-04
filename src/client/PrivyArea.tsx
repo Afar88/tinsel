@@ -8,7 +8,7 @@ import bs58 from 'bs58'
 import { ASSETS, USDC_MINT, getAsset } from '../shared/assets'
 import type { AssetInfo, PricePoint } from '../shared/market.js'
 import { formatTokenAmount, formatUsd } from '../shared/format'
-import { buildEmptyWalletTransaction, buildOwnerTransferTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, uiAmountToBaseUnits } from '../shared/solana'
+import { buildEmptyWalletTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, uiAmountToBaseUnits } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import type { StoredGift } from './privyStorage'
 
@@ -66,12 +66,10 @@ export function PrivyClaimControls({ onAddress }: { onAddress: (address: string)
 type EmbeddedWallet = NonNullable<ReturnType<typeof embeddedWallet>>
 
 function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; price?: number; change?: number; embedded: EmbeddedWallet }) {
-  const { connection } = useConnection()
   const { signAndSendTransaction } = useSignAndSendTransaction()
   const asset = getAsset(gift.asset)
   const [info, setInfo] = useState<AssetInfo | null>(null)
-  const [sheet, setSheet] = useState<'send' | 'convert' | null>(null)
-  const [destination, setDestination] = useState('')
+  const [sheet, setSheet] = useState<'convert' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [signature, setSignature] = useState('')
@@ -79,20 +77,8 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
   const nowValue = price ? gift.tokenAmount * price : null
 
   const signAndSend = async (transaction: { serialize: () => Uint8Array }) => {
-    const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed' } })
+    const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', uiOptions: { showWalletUIs: false } } })
     setSignature(bs58.encode(result.signature))
-  }
-
-  const sendAll = async () => {
-    setError('')
-    try {
-      setBusy(true)
-      const receiver = new PublicKey(destination.trim())
-      const transaction = await buildOwnerTransferTransaction(connection, new PublicKey(embedded.address), receiver, gift.asset, gift.tokenAmount)
-      await signAndSend(transaction)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The gift could not be sent.')
-    } finally { setBusy(false) }
   }
 
   const convertAll = async () => {
@@ -116,22 +102,15 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
         <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}% since received`}</span>
         <small>From {gift.sender ? `${gift.sender.slice(0, 4)}…${gift.sender.slice(-4)}` : 'a friend'} · {gift.note || 'No note'}</small>
         <div className="gift-action-row">
-          <button type="button" className="secondary-action gift-send-action" onClick={() => { setSheet('send'); setSignature(''); setError('') }}>Send</button>
           {gift.asset !== 'USDC' && <button type="button" className="secondary-action gift-convert-action" onClick={() => { setSheet('convert'); setSignature(''); setError('') }}>Change to USDC</button>}
         </div>
       </div>
-      {sheet && <BottomSheet title={sheet === 'send' ? `Send ${asset.symbol}` : `Change ${asset.symbol} to USDC`} onClose={() => setSheet(null)}>
+      {sheet && <BottomSheet title={`Change ${asset.symbol} to USDC`} onClose={() => setSheet(null)}>
         {signature ? (
-          <div className="success-box"><strong>{sheet === 'send' ? 'Gift sent.' : 'Gift changed to USDC.'}</strong><a href={explorerTxUrl(signature)} target="_blank" rel="noreferrer">View the Solana transaction</a></div>
-        ) : sheet === 'send' ? (
-          <>
-            <p className="plain-english">Send the full gift amount to another Solana wallet. Network fees are tiny and come from this wallet.</p>
-            <label className="address-label">Receiving Solana address<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Paste a Solana address" /></label>
-            <button type="button" className="primary-action" disabled={busy || !destination.trim()} onClick={sendAll}>{busy ? 'Sending…' : `Send all ${asset.symbol}`}</button>
-          </>
+          <div className="success-box"><strong>Gift changed to USDC.</strong><a href={explorerTxUrl(signature)} target="_blank" rel="noreferrer">View the Solana transaction</a></div>
         ) : (
           <>
-            <p className="plain-english">Change the full gift into digital dollars (USDC). You can keep it here afterward; no private key is needed.</p>
+            <p className="plain-english">Change the full gift into digital dollars (USDC). It stays in this Tinsel wallet afterward; use Move everything below when you want to withdraw it.</p>
             <button type="button" className="primary-action" disabled={busy} onClick={convertAll}>{busy ? 'Changing…' : `Change all to USDC`}</button>
           </>
         )}
@@ -174,7 +153,7 @@ function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
       setBusy(true)
       const receiver = new PublicKey(destination.trim())
       const built = await buildEmptyWalletTransaction(connection, new PublicKey(embedded.address), receiver)
-      const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed' } })
+      const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', uiOptions: { showWalletUIs: false } } })
       setSignature(bs58.encode(result.signature))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Everything could not be moved.')
@@ -184,7 +163,7 @@ function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
   return (
     <div className="move-everything-box">
       <strong>Move everything to another wallet</strong>
-      <p>This sends your gifts, recovered account rent, and remaining SOL. Only the tiny network fee is used.</p>
+      <p>This sends your gifts, recovered account rent, and remaining SOL. If you want digital dollars, use Change to USDC first; only the tiny network fee is used.</p>
       <button type="button" className="secondary-action move-everything-action" onClick={() => { setOpen(true); setError(''); setSignature('') }}>Move everything</button>
       {open && <BottomSheet title="Move everything" onClose={() => setOpen(false)}>
         {signature ? (
