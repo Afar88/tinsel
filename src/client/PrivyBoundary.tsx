@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { PrivyProvider } from '@privy-io/react-auth'
+import { defaultSolanaRpcsPlugin } from '@privy-io/react-auth/solana'
 
 export default function PrivyBoundary({ children }: { children: ReactNode }) {
   return (
@@ -9,6 +10,7 @@ export default function PrivyBoundary({ children }: { children: ReactNode }) {
         embeddedWallets: {
           solana: { createOnLogin: 'users-without-wallets' },
         },
+        plugins: [defaultSolanaRpcsPlugin()],
       }}
     >
       {children}
