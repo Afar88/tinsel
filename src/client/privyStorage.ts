@@ -1,6 +1,7 @@
 export type StoredGift = {
   asset: string
   tokenAmount: number
+  baseAmount?: string
   usd: number
   sentAt: number
   sender?: string

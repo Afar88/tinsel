@@ -742,7 +742,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
         claimedTokenAmount = baseUnitsToUi(usdcHolding.amount, 6)
       }
       setBusy('Moving the gift to your wallet…')
-      const claimMetadata = JSON.stringify({ tinsel: 1, asset: claimAssetSymbol, tokenAmount: claimedTokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender, note: payload.note })
+      const claimMetadata = JSON.stringify({ tinsel: 1, asset: claimAssetSymbol, tokenAmount: claimedTokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender })
       const result = await sweepGift(connection, giftKeypair, destination, claimAssetSymbol, claimMetadata)
       setClaimSignature(result.signature)
       rememberReceivedGift(destination.toBase58(), { asset: claimAssetSymbol, tokenAmount: claimedTokenAmount, usd: payload.usd, sentAt: payload.sentAt, sender: payload.sender, note: payload.note })

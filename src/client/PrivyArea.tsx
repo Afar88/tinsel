@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLogin, usePrivy } from '@privy-io/react-auth'
 import { useCreateWallet, useExportWallet, useSignAndSendTransaction, useWallets } from '@privy-io/react-auth/solana'
 import { useConnection } from '@solana/wallet-adapter-react'
@@ -8,7 +8,7 @@ import bs58 from 'bs58'
 import { ASSETS, USDC_MINT, getAsset } from '../shared/assets'
 import type { AssetInfo, PricePoint } from '../shared/market.js'
 import { formatTokenAmount, formatUsd } from '../shared/format'
-import { buildEmptyWalletTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, uiAmountToBaseUnits } from '../shared/solana'
+import { baseUnitsToUi, buildEmptyWalletTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, getTokenHolding, uiAmountToBaseUnits } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import type { StoredGift } from './privyStorage'
 
@@ -65,7 +65,7 @@ export function PrivyClaimControls({ onAddress }: { onAddress: (address: string)
 
 type EmbeddedWallet = NonNullable<ReturnType<typeof embeddedWallet>>
 
-function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; price?: number; change?: number; embedded: EmbeddedWallet }) {
+function ReceivedGiftRow({ gift, price, change, embedded, onActivity }: { gift: StoredGift; price?: number; change?: number; embedded: EmbeddedWallet; onActivity: () => void }) {
   const { signAndSendTransaction } = useSignAndSendTransaction()
   const asset = getAsset(gift.asset)
   const [info, setInfo] = useState<AssetInfo | null>(null)
@@ -85,10 +85,12 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
     setError('')
     try {
       setBusy(true)
-      const amount = uiAmountToBaseUnits(gift.tokenAmount, asset.decimals)
+      const amount = gift.baseAmount ? BigInt(gift.baseAmount) : uiAmountToBaseUnits(gift.tokenAmount, asset.decimals)
       const quote = await getJupiterQuote(asset.mint, USDC_MINT, amount)
       const swap = await getJupiterSwapTransaction(quote, new PublicKey(embedded.address))
       await signAndSend(swap)
+      window.setTimeout(onActivity, 2000)
+      window.setTimeout(onActivity, 8000)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The gift could not be changed to USDC.')
     } finally { setBusy(false) }
@@ -120,7 +122,7 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
   )
 }
 
-function ReceivedGiftWithMarket({ gift, embedded }: { gift: StoredGift; embedded: EmbeddedWallet }) {
+function ReceivedGiftWithMarket({ gift, embedded, onActivity }: { gift: StoredGift; embedded: EmbeddedWallet; onActivity: () => void }) {
   const asset = getAsset(gift.asset)
   const [price, setPrice] = useState<number>()
   const [change, setChange] = useState<number>()
@@ -135,10 +137,10 @@ function ReceivedGiftWithMarket({ gift, embedded }: { gift: StoredGift; embedded
     }).catch(() => {})
     return () => { active = false }
   }, [asset.mint, gift.sentAt])
-  return <ReceivedGiftRow gift={gift} price={price} change={change} embedded={embedded} />
+  return <ReceivedGiftRow gift={gift} price={price} change={change} embedded={embedded} onActivity={onActivity} />
 }
 
-function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
+function MoveEverythingControl({ embedded, onActivity }: { embedded: EmbeddedWallet; onActivity: () => void }) {
   const { connection } = useConnection()
   const { signAndSendTransaction } = useSignAndSendTransaction()
   const [open, setOpen] = useState(false)
@@ -155,6 +157,8 @@ function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
       const built = await buildEmptyWalletTransaction(connection, new PublicKey(embedded.address), receiver)
       const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
       setSignature(bs58.encode(result.signature))
+      window.setTimeout(onActivity, 2000)
+      window.setTimeout(onActivity, 8000)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Everything could not be moved.')
     } finally { setBusy(false) }
@@ -179,6 +183,39 @@ function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
       </BottomSheet>}
     </div>
   )
+}
+
+type BalanceMap = Partial<Record<string, bigint>>
+
+async function loadSupportedBalances(connection: ReturnType<typeof useConnection>['connection'], address: string): Promise<BalanceMap> {
+  const owner = new PublicKey(address)
+  const entries = await Promise.all(ASSETS.map(async (asset) => {
+    const holding = await getTokenHolding(connection, owner, asset)
+    return [asset.symbol, holding.amount] as const
+  }))
+  return Object.fromEntries(entries)
+}
+
+function portfolioGifts(gifts: StoredGift[], balances: BalanceMap | null): StoredGift[] {
+  if (!balances) return gifts
+  const rows: StoredGift[] = []
+  const newestGift = [...gifts].sort((a, b) => b.sentAt - a.sentAt)[0]
+  for (const asset of ASSETS) {
+    const amount = balances[asset.symbol] ?? 0n
+    if (amount <= 0n) continue
+    const matching = gifts.filter((gift) => gift.asset === asset.symbol).sort((a, b) => b.sentAt - a.sentAt)[0]
+    const inherited = matching ?? (asset.symbol === 'USDC' ? newestGift : undefined)
+    rows.push({
+      asset: asset.symbol,
+      tokenAmount: baseUnitsToUi(amount, asset.decimals),
+      baseAmount: amount.toString(),
+      usd: inherited?.usd ?? 0,
+      sentAt: inherited?.sentAt ?? Date.now(),
+      sender: inherited?.sender,
+      note: inherited?.note ?? (matching ? undefined : 'Balance currently in this Tinsel wallet'),
+    })
+  }
+  return rows
 }
 
 const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
@@ -221,7 +258,27 @@ export function MyGiftsPrivyPage() {
   const inApp = useMemo(usesInAppBrowser, [])
   const embedded = embeddedWallet(wallets)
   const [gifts, setGifts] = useState<StoredGift[]>([])
+  const [balances, setBalances] = useState<BalanceMap | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
+
+  const refreshBalances = useCallback(() => {
+    if (!embedded?.address) return
+    void loadSupportedBalances(connection, embedded.address).then(setBalances).catch(() => {})
+  }, [connection, embedded?.address])
+
+  useEffect(() => {
+    if (!embedded?.address) return
+    let active = true
+    const load = async () => {
+      try {
+        const next = await loadSupportedBalances(connection, embedded.address)
+        if (active) setBalances(next)
+      } catch {}
+    }
+    void load()
+    const interval = window.setInterval(load, 15_000)
+    return () => { active = false; window.clearInterval(interval) }
+  }, [connection, embedded?.address])
 
   useEffect(() => {
     if (!embedded?.address) return
@@ -239,6 +296,8 @@ export function MyGiftsPrivyPage() {
       }))
     })
   }, [connection, embedded?.address])
+
+  const displayedGifts = useMemo(() => portfolioGifts(gifts, balances), [gifts, balances])
 
   if (!ready) return <div className="my-gifts-content"><p>Loading secure sign-in…</p></div>
   if (!authenticated) {
@@ -270,9 +329,9 @@ export function MyGiftsPrivyPage() {
       {embedded && (
         <>
           <p className="plain-english">Wallet {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p>
-          {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} embedded={embedded} />)}
+          {displayedGifts.length === 0 ? <p className="plain-english">No crypto balance was found in this Tinsel wallet.</p> : displayedGifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.asset}-${gift.sentAt}-${index}`} gift={gift} embedded={embedded} onActivity={refreshBalances} />)}
           <p className="attribution">Data by CoinGecko API</p>
-          <MoveEverythingControl embedded={embedded} />
+          <MoveEverythingControl embedded={embedded} onActivity={refreshBalances} />
           <div className="export-box">
             <strong>You are signed in — your crypto is already here</strong>
             <p>You do not need Phantom or a private key. Use the same Google or email if you sign in again later.</p>
