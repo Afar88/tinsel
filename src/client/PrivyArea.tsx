@@ -140,7 +140,7 @@ function ReceivedGiftWithMarket({ gift, embedded, onActivity }: { gift: StoredGi
   return <ReceivedGiftRow gift={gift} price={price} change={change} embedded={embedded} onActivity={onActivity} />
 }
 
-function MoveEverythingControl({ embedded, onActivity }: { embedded: EmbeddedWallet; onActivity: () => void }) {
+function MoveEverythingControl({ embedded, onActivity, hasBalance }: { embedded: EmbeddedWallet; onActivity: () => void; hasBalance: boolean }) {
   const { connection } = useConnection()
   const { signAndSendTransaction } = useSignAndSendTransaction()
   const [open, setOpen] = useState(false)
@@ -163,6 +163,8 @@ function MoveEverythingControl({ embedded, onActivity }: { embedded: EmbeddedWal
       setError(cause instanceof Error ? cause.message : 'Everything could not be moved.')
     } finally { setBusy(false) }
   }
+
+  if (!hasBalance && !open) return null
 
   return (
     <div className="move-everything-box">
@@ -331,7 +333,7 @@ export function MyGiftsPrivyPage() {
           <p className="plain-english">Wallet {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p>
           {displayedGifts.length === 0 ? <p className="plain-english">No crypto balance was found in this Tinsel wallet.</p> : displayedGifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.asset}-${gift.sentAt}-${index}`} gift={gift} embedded={embedded} onActivity={refreshBalances} />)}
           <p className="attribution">Data by CoinGecko API</p>
-          <MoveEverythingControl embedded={embedded} onActivity={refreshBalances} />
+          <MoveEverythingControl embedded={embedded} onActivity={refreshBalances} hasBalance={displayedGifts.length > 0} />
           <div className="export-box">
             <strong>You are signed in — your crypto is already here</strong>
             <p>You do not need Phantom or a private key. Use the same Google or email if you sign in again later.</p>
