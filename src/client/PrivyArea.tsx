@@ -77,7 +77,7 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
   const nowValue = price ? gift.tokenAmount * price : null
 
   const signAndSend = async (transaction: { serialize: () => Uint8Array }) => {
-    const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', uiOptions: { showWalletUIs: false } } })
+    const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
     setSignature(bs58.encode(result.signature))
   }
 
@@ -153,7 +153,7 @@ function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
       setBusy(true)
       const receiver = new PublicKey(destination.trim())
       const built = await buildEmptyWalletTransaction(connection, new PublicKey(embedded.address), receiver)
-      const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', uiOptions: { showWalletUIs: false } } })
+      const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
       setSignature(bs58.encode(result.signature))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Everything could not be moved.')
