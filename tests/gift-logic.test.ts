@@ -7,7 +7,7 @@ import { ASSETS, getAsset } from '../src/shared/assets'
 import { buildClaimPlan, decideGiftAction, planFallbackSwap, validateSendAmount } from '../src/shared/claim'
 import { canReclaim, evaluateCountryClaim, isBlockedForAsset, reclaimAvailableAt } from '../src/shared/compliance'
 import { decodePayload, decryptGiftMetadata, encodePayload, encryptGiftMetadata, loadEncryptedGiftPayload, makeGiftUrl, makeShortGiftUrl, parseGiftLocation, parseSecretFragment } from '../src/shared/gift'
-import { ataFor, buildFundingTransaction, buildOwnerTransferTransaction, buildSweepTransaction, keypairFromSecret, secretFromKeypair, tokenAccountAmount, tokenProgramFor } from '../src/shared/solana'
+import { ataFor, buildEmptyWalletTransaction, buildFundingTransaction, buildOwnerTransferTransaction, buildSweepTransaction, keypairFromSecret, secretFromKeypair, tokenAccountAmount, tokenProgramFor } from '../src/shared/solana'
 
 describe('gift link encoding', () => {
   it('keeps the secret in the URL fragment and round-trips public details', () => {
@@ -240,6 +240,40 @@ describe('transaction construction', () => {
       const transaction = await buildOwnerTransferTransaction(connection, owner, receiver, asset.symbol, 1 / 10 ** asset.decimals)
       expect(transaction.serialize().length).toBeLessThan(1232)
     }
+  })
+
+  it('builds an exact empty-wallet sweep with direct rent recovery', async () => {
+    const owner = Keypair.generate().publicKey
+    const receiver = Keypair.generate().publicKey
+    const tokenAccountData = (amount: bigint) => {
+      const data = new Uint8Array(165)
+      for (let index = 0; index < 8; index += 1) data[64 + index] = Number((amount >> BigInt(index * 8)) & 255n)
+      return data
+    }
+    const tokenAssets = ASSETS.filter((asset) => asset.tokenProgram !== 'native')
+    const mintDataByAsset = new Map(tokenAssets.map((asset) => {
+      const mintData = Buffer.alloc(MintLayout.span)
+      MintLayout.encode({ mintAuthorityOption: 0, mintAuthority: owner, supply: 1_000_000n, decimals: asset.decimals, isInitialized: true, freezeAuthorityOption: 0, freezeAuthority: owner }, mintData)
+      return [asset.symbol, mintData]
+    }))
+    const sourceAtas = new Map(tokenAssets.map((asset) => [asset.symbol, ataFor(new PublicKey(asset.mint), owner, tokenProgramFor(asset)).toBase58()]))
+    const connection = {
+      ...baseConnection,
+      getAccountInfo: async (key: PublicKey) => {
+        const asset = tokenAssets.find((item) => item.mint === key.toBase58())
+        if (asset) return { owner: tokenProgramFor(asset), lamports: 1_461_600, data: mintDataByAsset.get(asset.symbol), executable: false, rentEpoch: 0 }
+        const sourceAsset = tokenAssets.find((item) => sourceAtas.get(item.symbol) === key.toBase58())
+        if (sourceAsset) return { owner: tokenProgramFor(sourceAsset), lamports: 2_039_280, data: tokenAccountData(1_000_000n), executable: false, rentEpoch: 0 }
+        return null
+      },
+      getMinimumBalanceForRentExemption: async () => 2_039_280,
+      getFeeForMessage: async () => ({ value: 5_000 }),
+      getBalance: async () => 20_000_000,
+    } as unknown as Connection
+    const built = await buildEmptyWalletTransaction(connection, owner, receiver)
+    expect(built.movedAssetCount).toBe(tokenAssets.length)
+    expect(built.sweptSolLamports).toBe(5_720_040)
+    expect(built.transaction.serialize().length).toBeLessThan(1232)
   })
 
   it('builds claim sweeps for every supported asset within transaction size limits', async () => {

@@ -8,7 +8,7 @@ import bs58 from 'bs58'
 import { ASSETS, USDC_MINT, getAsset } from '../shared/assets'
 import type { AssetInfo, PricePoint } from '../shared/market.js'
 import { formatTokenAmount, formatUsd } from '../shared/format'
-import { buildOwnerTransferTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, uiAmountToBaseUnits } from '../shared/solana'
+import { buildEmptyWalletTransaction, buildOwnerTransferTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, uiAmountToBaseUnits } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import type { StoredGift } from './privyStorage'
 
@@ -159,6 +159,49 @@ function ReceivedGiftWithMarket({ gift, embedded }: { gift: StoredGift; embedded
   return <ReceivedGiftRow gift={gift} price={price} change={change} embedded={embedded} />
 }
 
+function MoveEverythingControl({ embedded }: { embedded: EmbeddedWallet }) {
+  const { connection } = useConnection()
+  const { signAndSendTransaction } = useSignAndSendTransaction()
+  const [open, setOpen] = useState(false)
+  const [destination, setDestination] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [signature, setSignature] = useState('')
+
+  const moveEverything = async () => {
+    setError('')
+    try {
+      setBusy(true)
+      const receiver = new PublicKey(destination.trim())
+      const built = await buildEmptyWalletTransaction(connection, new PublicKey(embedded.address), receiver)
+      const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed' } })
+      setSignature(bs58.encode(result.signature))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Everything could not be moved.')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="move-everything-box">
+      <strong>Move everything to another wallet</strong>
+      <p>This sends your gifts, recovered account rent, and remaining SOL. Only the tiny network fee is used.</p>
+      <button type="button" className="secondary-action move-everything-action" onClick={() => { setOpen(true); setError(''); setSignature('') }}>Move everything</button>
+      {open && <BottomSheet title="Move everything" onClose={() => setOpen(false)}>
+        {signature ? (
+          <div className="success-box"><strong>Everything was moved.</strong><a href={explorerTxUrl(signature)} target="_blank" rel="noreferrer">View the Solana transaction</a></div>
+        ) : (
+          <>
+            <p className="plain-english"><strong>This cannot be undone.</strong> Every supported asset, recovered rent, and remaining SOL in this Tinsel wallet will go to the receiving address.</p>
+            <label className="address-label">Receiving Solana address<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Paste a Solana address" /></label>
+            <button type="button" className="primary-action" disabled={busy || !destination.trim()} onClick={moveEverything}>{busy ? 'Moving everything…' : 'Move everything now'}</button>
+          </>
+        )}
+        {error && <p className="form-error">{error}</p>}
+      </BottomSheet>}
+    </div>
+  )
+}
+
 const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 
 async function loadOnchainGifts(connection: ReturnType<typeof useConnection>['connection'], address: string): Promise<StoredGift[]> {
@@ -250,6 +293,7 @@ export function MyGiftsPrivyPage() {
           <p className="plain-english">Wallet {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p>
           {gifts.length === 0 ? <p className="plain-english">No Tinsel gifts were found for this wallet yet.</p> : gifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.sentAt}-${index}`} gift={gift} embedded={embedded} />)}
           <p className="attribution">Data by CoinGecko API</p>
+          <MoveEverythingControl embedded={embedded} />
           <div className="export-box">
             <strong>You are signed in — your crypto is already here</strong>
             <p>You do not need Phantom or a private key. Use the same Google or email if you sign in again later.</p>

@@ -829,3 +829,7 @@ textarea { min-height: 108px; resize: vertical; }
 .gift-action-row .secondary-action { width: 100%; margin-top: 0; padding: 10px 12px; border-radius: 13px; font-size: .82rem; box-shadow: none; white-space: normal; }
 .gift-send-action { background: linear-gradient(135deg, #8ecbff, #39d98a); }
 .gift-convert-action { background: linear-gradient(135deg, #ff8ca0, #ffd166); }
+
+.move-everything-box { width: 100%; margin-top: 14px; padding: 14px; border-radius: 18px; background: rgba(142, 203, 255, .09); border: 1px solid rgba(142, 203, 255, .28); }
+.move-everything-box p { margin: 6px 0 10px; font-size: .84rem; }
+.move-everything-action { width: 100%; background: linear-gradient(135deg, #8ecbff, #b69cff); }

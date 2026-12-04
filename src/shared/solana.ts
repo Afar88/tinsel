@@ -27,7 +27,7 @@ import {
 } from '@solana/web3.js'
 import bs58 from 'bs58'
 import type { GiftAsset } from './assets.js'
-import { USDC_MINT, assetByMint, assetBySymbol } from './assets.js'
+import { ASSETS, USDC_MINT, assetByMint, assetBySymbol } from './assets.js'
 
 
 function base64ToBytes(value: string): Uint8Array {
@@ -297,6 +297,55 @@ export async function buildOwnerTransferTransaction(
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
   const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()
   return new VersionedTransaction(message)
+}
+
+export interface EmptyWalletBuildResult {
+  transaction: VersionedTransaction
+  sweptSolLamports: number
+  movedAssetCount: number
+}
+
+export async function buildEmptyWalletTransaction(
+  connection: Connection,
+  owner: PublicKey,
+  receiver: PublicKey,
+): Promise<EmptyWalletBuildResult> {
+  if (owner.equals(receiver)) throw new Error('Choose a different receiving wallet')
+  const instructions: TransactionInstruction[] = []
+  let receiverRentCost = 0
+  let movedAssetCount = 0
+
+  for (const asset of ASSETS) {
+    if (asset.tokenProgram === 'native') continue
+    const programId = tokenProgramFor(asset)
+    const mint = new PublicKey(asset.mint)
+    const source = await getTokenHolding(connection, owner, asset)
+    if (!source.exists) continue
+    const receiverAta = ataFor(mint, receiver, programId)
+    if (source.amount > 0n) {
+      if ((await connection.getAccountInfo(receiverAta)) === null) {
+        receiverRentCost += await connection.getMinimumBalanceForRentExemption(source.accountSpace)
+        instructions.push(createAssociatedTokenAccountInstruction(owner, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
+      }
+      instructions.push(await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, owner, source.amount, asset.decimals, programId))
+      movedAssetCount += 1
+    }
+    instructions.push(createCloseAccountInstruction(source.ata, receiver, owner, [], programId))
+  }
+
+  instructions.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: 1 }))
+  const { blockhash } = await connection.getLatestBlockhash('confirmed')
+  const draftMessage = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()
+  const fee = (await connection.getFeeForMessage(draftMessage, 'confirmed')).value ?? 10_000
+  const balance = await connection.getBalance(owner)
+  const sweptSolLamports = balance - receiverRentCost - fee
+  if (sweptSolLamports <= 0) throw new Error('This wallet does not have enough SOL to create the receiving token accounts and pay the network fee')
+
+  instructions[instructions.length - 1] = SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: sweptSolLamports })
+  const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()
+  const transaction = new VersionedTransaction(message)
+  if (transaction.serialize().length > 1232) throw new Error('This wallet has too many different assets to move in one transaction. Move one gift at a time instead.')
+  return { transaction, sweptSolLamports, movedAssetCount }
 }
 
 export interface SweepBuildResult {
