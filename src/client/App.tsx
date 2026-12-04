@@ -776,7 +776,8 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
   const lastPrice = points.length > 0 ? points[points.length - 1].price : null
   const giftLooksEmpty = holdingLoaded && !holdingError && tokenAmount === 0
   const currentValue = tokenAmount > 0 && lastPrice ? tokenAmount * lastPrice : giftLooksEmpty ? 0 : payload.usd
-  const estimatedChartAmount = tokenAmount > 0 ? tokenAmount : !holdingLoaded && lastPrice ? payload.usd / Math.max(lastPrice, 0.000001) : 0
+  const firstPrice = points.length > 0 ? points[0].price : null
+  const estimatedChartAmount = tokenAmount > 0 ? tokenAmount : firstPrice ? payload.usd / Math.max(firstPrice, 0.000001) : 0
   const sentDate = new Date(payload.sentAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
   return (

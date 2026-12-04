@@ -25,7 +25,8 @@ export function PriceChart({ points, amount }: PriceChartProps) {
   }).join(' ')
   const first = values[0]
   const last = values[values.length - 1]
-  const change = first === 0 ? 0 : ((last - first) / first) * 100
+  const rawChange = first === 0 ? 0 : ((last - first) / first) * 100
+  const change = Math.abs(rawChange) < 0.005 ? 0 : rawChange
 
   return (
     <div className="chart-wrap">

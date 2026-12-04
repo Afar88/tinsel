@@ -99,7 +99,7 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
       {info?.imageUrl && <img src={info.imageUrl} alt="" className="asset-logo" />}
       <div>
         <strong>{formatTokenAmount(gift.tokenAmount)} {asset.symbol}</strong>
-        <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}% since received`}</span>
+        <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${Math.abs(change) < 0.05 ? '+' : change >= 0 ? '+' : ''}${(Math.abs(change) < 0.05 ? 0 : change).toFixed(1)}% since received`}</span>
         <small>From {gift.sender ? `${gift.sender.slice(0, 4)}…${gift.sender.slice(-4)}` : 'a friend'} · {gift.note || 'No note'}</small>
         <div className="gift-action-row">
           {gift.asset !== 'USDC' && <button type="button" className="secondary-action gift-convert-action" onClick={() => { setSheet('convert'); setSignature(''); setError('') }}>Change to USDC</button>}
