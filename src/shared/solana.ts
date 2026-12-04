@@ -292,6 +292,7 @@ export async function buildOwnerTransferTransaction(
       instructions.push(createAssociatedTokenAccountInstruction(owner, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
     }
     instructions.push(await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, owner, amount, asset.decimals, programId))
+    if (amount === source.amount) instructions.push(createCloseAccountInstruction(source.ata, owner, owner, [], programId))
   }
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
   const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()

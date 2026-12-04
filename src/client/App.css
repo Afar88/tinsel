@@ -728,8 +728,8 @@ textarea { min-height: 108px; resize: vertical; }
 .hero-subcopy { margin: 0 0 14px; color: #eaf6ed; font-size: 1.06rem; font-weight: 700; }
 .privy-claim-box { display: grid; gap: 10px; margin: 14px 0; }
 .existing-wallet-box { display: grid; gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid rgba(255,255,255,.1); border-radius: 15px; background: rgba(255,255,255,.04); }
-.my-gift-card { display: flex; gap: 13px; align-items: center; margin: 12px 0; padding: 14px; border: 1px solid rgba(255,255,255,.11); border-radius: 17px; background: rgba(255,255,255,.06); }
-.my-gift-card div { display: grid; gap: 3px; }
+.my-gift-card { display: flex; gap: 13px; align-items: flex-start; margin: 12px 0; padding: 14px; border: 1px solid rgba(255,255,255,.11); border-radius: 17px; background: rgba(255,255,255,.06); }
+.my-gift-card > div { display: grid; gap: 3px; flex: 1; min-width: 0; }
 .my-gift-card span { color: #c7d8cc; font-size: .9rem; }
 .my-gift-card small { color: #8fa99a; }
 .export-box { margin-top: 24px; padding: 16px; border: 1px solid rgba(255,209,102,.35); border-radius: 17px; background: rgba(255,209,102,.07); }
@@ -825,5 +825,7 @@ textarea { min-height: 108px; resize: vertical; }
 .progress-step.stopped strong, .progress-step.stopped small { color: #ff5c7a; }
 @media (max-width: 520px) { .pocket-shell { width: min(100% - 18px, 720px); } .sent-row { grid-template-columns: 1fr; } .sent-row .secondary-action { width: 100%; } }
 .wallet-standard-note { margin: 12px 0 0; }
-.gift-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.gift-action-row .secondary-action { margin-top: 0; padding: 8px 12px; font-size: .82rem; box-shadow: none; }
+.gift-action-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; width: 100%; margin-top: 10px; }
+.gift-action-row .secondary-action { width: 100%; margin-top: 0; padding: 10px 12px; border-radius: 13px; font-size: .82rem; box-shadow: none; white-space: normal; }
+.gift-send-action { background: linear-gradient(135deg, #8ecbff, #39d98a); }
+.gift-convert-action { background: linear-gradient(135deg, #ff8ca0, #ffd166); }

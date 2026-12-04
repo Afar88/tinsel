@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLogin, usePrivy } from '@privy-io/react-auth'
-import { useCreateWallet, useExportWallet, useWallets } from '@privy-io/react-auth/solana'
+import { useCreateWallet, useExportWallet, useSignAndSendTransaction, useWallets } from '@privy-io/react-auth/solana'
 import { useConnection } from '@solana/wallet-adapter-react'
 import { BottomSheet } from './walletUi'
 import { PublicKey } from '@solana/web3.js'
@@ -67,6 +67,7 @@ type EmbeddedWallet = NonNullable<ReturnType<typeof embeddedWallet>>
 
 function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; price?: number; change?: number; embedded: EmbeddedWallet }) {
   const { connection } = useConnection()
+  const { signAndSendTransaction } = useSignAndSendTransaction()
   const asset = getAsset(gift.asset)
   const [info, setInfo] = useState<AssetInfo | null>(null)
   const [sheet, setSheet] = useState<'send' | 'convert' | null>(null)
@@ -78,7 +79,7 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
   const nowValue = price ? gift.tokenAmount * price : null
 
   const signAndSend = async (transaction: { serialize: () => Uint8Array }) => {
-    const result = await embedded.signAndSendTransaction({ transaction: transaction.serialize(), chain: 'solana:mainnet', options: { commitment: 'confirmed' } })
+    const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed' } })
     setSignature(bs58.encode(result.signature))
   }
 
@@ -115,8 +116,8 @@ function ReceivedGiftRow({ gift, price, change, embedded }: { gift: StoredGift; 
         <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}% since received`}</span>
         <small>From {gift.sender ? `${gift.sender.slice(0, 4)}…${gift.sender.slice(-4)}` : 'a friend'} · {gift.note || 'No note'}</small>
         <div className="gift-action-row">
-          <button type="button" className="secondary-action" onClick={() => { setSheet('send'); setSignature(''); setError('') }}>Send</button>
-          {gift.asset !== 'USDC' && <button type="button" className="secondary-action" onClick={() => { setSheet('convert'); setSignature(''); setError('') }}>Change to USDC</button>}
+          <button type="button" className="secondary-action gift-send-action" onClick={() => { setSheet('send'); setSignature(''); setError('') }}>Send</button>
+          {gift.asset !== 'USDC' && <button type="button" className="secondary-action gift-convert-action" onClick={() => { setSheet('convert'); setSignature(''); setError('') }}>Change to USDC</button>}
         </div>
       </div>
       {sheet && <BottomSheet title={sheet === 'send' ? `Send ${asset.symbol}` : `Change ${asset.symbol} to USDC`} onClose={() => setSheet(null)}>
