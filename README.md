@@ -8,28 +8,21 @@ Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps tra
 
 ## How to test in 2 minutes
 
-Live site: https://tinsel.onrender.com  
-**Start here — no wallet or money needed:** https://tinsel.onrender.com/demo
-Demo video (2:31): https://youtube.com/shorts/wRRUTNiz-XM  
-Real mainnet gift, proof on Solscan: a $2 Apple stock (AAPLx) gift claimed and moved to the receiver's own wallet on 2026-12-04, https://solscan.io/tx/2XZmUzP4hGeVyJC2zZhhvBzrUGibqDnBf17367hiCiLtFtdsQ9jEs48TCND11HzUcQdu1momMAuuXtdp9c7AxZJ9
+- **Live site:** https://tinsel.onrender.com
+- **Demo video (2:31):** https://youtube.com/shorts/wRRUTNiz-XM
+- **Real mainnet gift, on Solscan:** a $2 Apple stock (AAPLx) gift, claimed and moved to the receiver's own wallet on 2026-12-04: https://solscan.io/tx/2XZmUzP4hGeVyJC2zZhhvBzrUGibqDnBf17367hiCiLtFtdsQ9jEs48TCND11HzUcQdu1momMAuuXtdp9c7AxZJ9
 
-What to click:
+**Send a gift** (needs a Solana wallet with a few USDC):
 
-1. Open the sample gift link above.
-2. Tap the card to unwrap the pretend $5 Apple stock gift.
-3. Read the “You received” card and the real CoinGecko price-history chart.
-4. Click “See what claiming does”; it shows the Google/email receiver flow without touching a wallet, keys, funds, or the blockchain.
+1. Open the live site, tap **Connect wallet** and pick Phantom, Solflare, or any detected Solana wallet.
+2. In **Send**, choose $1 to $50 and an asset: USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG.
+3. Pick a card, add a name and a note, tap **Create gift**, and approve. Tinsel funds the gift, swaps into the asset, and gives you one link.
 
-To test a real send after the demo:
+**Receive it** (needs nothing):
 
-1. Open the live home page. In **Home**, tap **Connect wallet** and choose any detected Solana wallet from the bottom sheet. You need a few USDC; receivers need nothing before unwrapping.
-2. Open the **Send** tab, pick $1–$50, and choose USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG from the grouped gift dropdown.
-3. Choose a card design, optional recipient name, and note, then tap **Create $X gift**. Approve the funding transaction; the progress sheet shows funding, swapping, and link-ready states.
-4. Copy or share the generated link from the bottom sheet, then open it in a fresh browser/profile.
-5. Tap the card to unwrap it, choose a country for stock/gold, then claim with Google or an email code. Tinsel creates a Solana embedded wallet through Privy and covers the network costs. “I already have a wallet” remains available for Phantom, Solflare, or a pasted address.
-6. Open the **My gifts** tab (or `/me`) with the same Google/email sign-in to see received gifts, current values, and movement since receipt.
-7. Open the **Sent** tab in the sending browser to copy or share links again and check whether they are waiting or claimed.
-8. Optional: use “Move to Phantom” to export the embedded wallet key into Phantom.
+4. Open the link in another browser and tap the card to unwrap it.
+5. For stock or gold, choose your country. Then **Claim with Google** or an email code. Tinsel creates a Solana wallet for you and pays the network fees. Already have a wallet? Use **I already have a wallet**.
+6. Open **My gifts** (`/me`) to see what you hold and its value now. **Move everything** sends it all to any Solana address.
 
 ## What Tinsel does
 
@@ -142,7 +135,7 @@ See `.env.example`. Never commit real API keys, wallet keys, or secret key mater
 - start: `npm start`
 - health check: `/api/health`
 
-Set `COINGECKO_API_KEY` and `VITE_PRIVY_APP_ID` in the Render dashboard. In the Privy dashboard, enable Google and email login plus Solana embedded wallets, then add the Render site URL (and `http://localhost:8787` for local testing) to the allowed origins. This deployment uses `COINGECKO_API_BASE=https://pro-api.coingecko.com/api/v3` for an Analyst/Pro key; the server can also retry Pro keys automatically if the demo base is configured.
+Set `COINGECKO_API_KEY` and `VITE_PRIVY_APP_ID` in the Render dashboard. In the Privy dashboard, enable Google and email login plus Solana embedded wallets, then add the Render site URL (and `http://localhost:8787` for local testing) to the allowed origins. This deployment uses `COINGECKO_API_BASE=https://pro-api.coingecko.com/api/v3` for an Analyst/Pro key; the server also retries Pro keys automatically if the free base URL is configured.
 
 ## Tests
 
@@ -163,10 +156,10 @@ The test suite covers:
 
 ## Screenshots
 
-![Mobile Home tab with wallet panel](docs/screenshots/home-phone.jpg)
-![Opened sample gift with real CoinGecko chart](docs/screenshots/demo-open-phone.jpg)
-![Sample claim choices in a bottom sheet](docs/screenshots/claim-phone.jpg)
-![My gifts sign-in on a phone](docs/screenshots/my-gifts-phone.jpg)
+![Send form on a phone](docs/screenshots/send-form-phone.jpg)
+![A real gift, wrapped](docs/screenshots/gift-wrapped-phone.jpg)
+![A real gift, unwrapped: $2 of Apple stock](docs/screenshots/gift-received-phone.jpg)
+![My gifts on a phone](docs/screenshots/my-gifts-phone.jpg)
 
 ## Security notes
 
