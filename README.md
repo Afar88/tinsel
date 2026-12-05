@@ -10,6 +10,8 @@ Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps tra
 
 Live site: https://tinsel.onrender.com  
 **Start here — no wallet or money needed:** https://tinsel.onrender.com/demo
+Demo video (2:31): https://youtube.com/shorts/wRRUTNiz-XM  
+Real mainnet gift, proof on Solscan: a $2 Apple stock (AAPLx) gift claimed and moved to the receiver's own wallet on 2026-12-04, https://solscan.io/tx/2XZmUzP4hGeVyJC2zZhhvBzrUGibqDnBf17367hiCiLtFtdsQ9jEs48TCND11HzUcQdu1momMAuuXtdp9c7AxZJ9
 
 What to click:
 
