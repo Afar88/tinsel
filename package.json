@@ -43,9 +43,12 @@
     "tsx": "^4.20.3",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
