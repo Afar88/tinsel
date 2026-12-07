@@ -49,6 +49,8 @@
     "node": ">=22"
   },
   "overrides": {
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "zod": "^4.6.7",
+    "bigint-buffer": "npm:@trufflesuite/bigint-buffer@1.1.10"
   }
 }

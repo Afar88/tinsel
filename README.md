@@ -169,6 +169,7 @@ The test suite covers:
 - xStock mint addresses are hard-coded from issuer/public registry sources to avoid lookalike tickers.
 - The app does not custody sender or receiver wallet keys.
 - The server has no database of gift secrets.
+- Dependency audit (2026-12-07): `npm audit` shows 0 critical and 0 high. `package.json` overrides pin patched versions: `ws` 8.23.1+, `zod` 4.6.7+, and `bigint-buffer` replaced by the patched `@trufflesuite/bigint-buffer` 1.1.10. Test runner upgraded to Vitest 5. Remaining moderate items are inside wallet SDKs.
 
 ## Hackathon scope and known v1 limits
 
