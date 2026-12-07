@@ -242,6 +242,21 @@ describe('transaction construction', () => {
     }
   })
 
+  it('uses the exact verified mints for the five additional xStocks', () => {
+    expect(Object.fromEntries(['SPYx', 'MSFTx', 'GOOGLx', 'AMZNx', 'METAx'].map((symbol) => [symbol, getAsset(symbol).mint]))).toEqual({
+      SPYx: 'XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W',
+      MSFTx: 'XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX',
+      GOOGLx: 'XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN',
+      AMZNx: 'Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg',
+      METAx: 'Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu',
+    })
+    for (const symbol of ['SPYx', 'MSFTx', 'GOOGLx', 'AMZNx', 'METAx']) {
+      expect(getAsset(symbol).issuer).toBe('Backed xStocks')
+      expect(getAsset(symbol).tokenProgram).toBe('token-2022')
+      expect(getAsset(symbol).decimals).toBe(8)
+    }
+  })
+
   it('builds an exact empty-wallet sweep with direct rent recovery', async () => {
     const owner = Keypair.generate().publicKey
     const receiver = Keypair.generate().publicKey
@@ -268,12 +283,14 @@ describe('transaction construction', () => {
       },
       getMinimumBalanceForRentExemption: async () => 2_039_280,
       getFeeForMessage: async () => ({ value: 5_000 }),
-      getBalance: async () => 20_000_000,
+      getBalance: async () => 30_000_000,
     } as unknown as Connection
     const built = await buildEmptyWalletTransaction(connection, owner, receiver)
     expect(built.movedAssetCount).toBe(tokenAssets.length)
-    expect(built.sweptSolLamports).toBe(5_720_040)
-    expect(built.transaction.serialize().length).toBeLessThan(1232)
+    expect(tokenAssets.length).toBe(12)
+    expect(built.transactions.length).toBeGreaterThan(1)
+    expect(built.sweptSolLamports).toBe(30_000_000 - built.transactions.length * 5_000)
+    for (const transaction of built.transactions) expect(transaction.serialize().length).toBeLessThanOrEqual(1232)
   })
 
   it('builds claim sweeps for every supported asset within transaction size limits', async () => {

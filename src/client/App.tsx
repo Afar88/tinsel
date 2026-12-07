@@ -122,7 +122,7 @@ function AssetDropdown({ value, prices, assetInfos, onChange }: { value: string;
         <div className="dropdown-menu" role="listbox" aria-label="Choose gift asset">
           {(['crypto', 'stock', 'gold'] as const).map((kind) => (
             <div key={kind} className="dropdown-group">
-              <span>{kind === 'crypto' ? 'Crypto' : kind === 'stock' ? 'Tokenized stocks' : 'Tokenized gold'}</span>
+              <span>{kind === 'crypto' ? 'Crypto' : kind === 'stock' ? 'Stocks' : 'Gold'}</span>
               {ASSETS.filter((item) => item.kind === kind).map((item) => {
                 const itemPrice = prices.find((quote) => quote.mint === item.mint)?.priceUsd
                 return (

@@ -15,14 +15,14 @@ Built for the Long Tail hackathon: CoinGecko API × Superteam, Consumer Apps tra
 **Send a gift** (needs a Solana wallet with a few USDC):
 
 1. Open the live site, tap **Connect wallet** and pick Phantom, Solflare, or any detected Solana wallet.
-2. In **Send**, choose $1 to $50 and an asset: USDC, SOL, BONK, JUP, TSLAx, AAPLx, NVDAx, or PAXG.
+2. In **Send**, choose $1 to $50 and an asset: USDC, SOL, BONK, JUP, eight xStocks (TSLAx, AAPLx, NVDAx, SPYx, MSFTx, GOOGLx, AMZNx, METAx), or PAXG. The picker groups them as Crypto, Stocks, and Gold.
 3. Pick a card, add a name and a note, tap **Create gift**, and approve. Tinsel funds the gift, swaps into the asset, and gives you one link.
 
 **Receive it** (needs nothing):
 
 4. Open the link in another browser and tap the card to unwrap it.
 5. For stock or gold, choose your country. Then **Claim with Google** or an email code. Tinsel creates a Solana wallet for you and pays the network fees. Already have a wallet? Use **I already have a wallet**.
-6. Open **My gifts** (`/me`) to see what you hold and its value now. **Move everything** sends it all to any Solana address.
+6. Open **My gifts** (`/me`) to see what you hold and its value now. **Move everything** sends it all to any Solana address. If the wallet holds many assets, Tinsel safely batches the withdrawal into several size-limited Solana transactions and shows progress such as “Moving 1 of 3”; the exact remaining SOL sweep is in the final transaction.
 
 ## What Tinsel does
 
@@ -85,6 +85,11 @@ Tinsel uses issuer/official mint addresses only:
 | TSLAx | `XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB` | Token-2022 |
 | AAPLx | `XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp` | Token-2022 |
 | NVDAx | `Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh` | Token-2022 |
+| SPYx | `XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W` | Token-2022 |
+| MSFTx | `XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX` | Token-2022 |
+| GOOGLx | `XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN` | Token-2022 |
+| AMZNx | `Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg` | Token-2022 |
+| METAx | `Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu` | Token-2022 |
 | PAXG | `5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW` | Token-2022 |
 
 ## Country check and USDC fallback

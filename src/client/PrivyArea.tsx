@@ -140,6 +140,18 @@ function ReceivedGiftWithMarket({ gift, embedded, onActivity }: { gift: StoredGi
   return <ReceivedGiftRow gift={gift} price={price} change={change} embedded={embedded} onActivity={onActivity} />
 }
 
+async function waitForSignatureConfirmation(connection: ReturnType<typeof useConnection>['connection'], signature: Uint8Array) {
+  const encoded = bs58.encode(signature)
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const result = await connection.getSignatureStatuses([encoded])
+    const status = result.value[0]
+    if (status?.err) throw new Error('One movement transaction failed on Solana')
+    if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return
+    await new Promise((resolve) => window.setTimeout(resolve, 1000))
+  }
+  throw new Error('Solana is taking too long to confirm one movement transaction')
+}
+
 function MoveEverythingControl({ embedded, onActivity, hasBalance }: { embedded: EmbeddedWallet; onActivity: () => void; hasBalance: boolean }) {
   const { connection } = useConnection()
   const { signAndSendTransaction } = useSignAndSendTransaction()
@@ -148,6 +160,7 @@ function MoveEverythingControl({ embedded, onActivity, hasBalance }: { embedded:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [signature, setSignature] = useState('')
+  const [progress, setProgress] = useState('')
 
   const moveEverything = async () => {
     setError('')
@@ -155,13 +168,20 @@ function MoveEverythingControl({ embedded, onActivity, hasBalance }: { embedded:
       setBusy(true)
       const receiver = new PublicKey(destination.trim())
       const built = await buildEmptyWalletTransaction(connection, new PublicKey(embedded.address), receiver)
-      const result = await signAndSendTransaction({ transaction: built.transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
-      setSignature(bs58.encode(result.signature))
+      let lastSignature: Uint8Array | null = null
+      for (let index = 0; index < built.transactions.length; index += 1) {
+        setProgress(`Moving ${index + 1} of ${built.transactions.length}`)
+        const result = await signAndSendTransaction({ transaction: built.transactions[index].serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
+        lastSignature = result.signature
+        if (index < built.transactions.length - 1) await waitForSignatureConfirmation(connection, result.signature)
+      }
+      if (lastSignature) setSignature(bs58.encode(lastSignature))
+      setProgress('')
       window.setTimeout(onActivity, 2000)
       window.setTimeout(onActivity, 8000)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Everything could not be moved.')
-    } finally { setBusy(false) }
+    } finally { setProgress(''); setBusy(false) }
   }
 
   if (!hasBalance && !open) return null
@@ -178,7 +198,7 @@ function MoveEverythingControl({ embedded, onActivity, hasBalance }: { embedded:
           <>
             <p className="plain-english"><strong>This cannot be undone.</strong> Every supported asset, recovered rent, and remaining SOL in this Tinsel wallet will go to the receiving address.</p>
             <label className="address-label">Receiving Solana address<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Paste a Solana address" /></label>
-            <button type="button" className="primary-action" disabled={busy || !destination.trim()} onClick={moveEverything}>{busy ? 'Moving everything…' : 'Move everything now'}</button>
+            <button type="button" className="primary-action" disabled={busy || !destination.trim()} onClick={moveEverything}>{busy ? (progress || 'Moving everything…') : 'Move everything now'}</button>
           </>
         )}
         {error && <p className="form-error">{error}</p>}

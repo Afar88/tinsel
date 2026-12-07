@@ -300,7 +300,7 @@ export async function buildOwnerTransferTransaction(
 }
 
 export interface EmptyWalletBuildResult {
-  transaction: VersionedTransaction
+  transactions: VersionedTransaction[]
   sweptSolLamports: number
   movedAssetCount: number
 }
@@ -311,10 +311,15 @@ export async function buildEmptyWalletTransaction(
   receiver: PublicKey,
 ): Promise<EmptyWalletBuildResult> {
   if (owner.equals(receiver)) throw new Error('Choose a different receiving wallet')
-  const instructions: TransactionInstruction[] = []
-  let receiverRentCost = 0
-  let movedAssetCount = 0
 
+  interface AssetMovePlan {
+    instructions: TransactionInstruction[]
+    rentCost: number
+    recoveredRent: number
+    movesAsset: boolean
+  }
+
+  const plans: AssetMovePlan[] = []
   for (const asset of ASSETS) {
     if (asset.tokenProgram === 'native') continue
     const programId = tokenProgramFor(asset)
@@ -322,30 +327,78 @@ export async function buildEmptyWalletTransaction(
     const source = await getTokenHolding(connection, owner, asset)
     if (!source.exists) continue
     const receiverAta = ataFor(mint, receiver, programId)
+    const instructions: TransactionInstruction[] = []
+    let rentCost = 0
+    let movesAsset = false
     if (source.amount > 0n) {
       if ((await connection.getAccountInfo(receiverAta)) === null) {
-        receiverRentCost += await connection.getMinimumBalanceForRentExemption(source.accountSpace)
+        rentCost = await connection.getMinimumBalanceForRentExemption(source.accountSpace)
         instructions.push(createAssociatedTokenAccountInstruction(owner, receiverAta, receiver, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID))
       }
       instructions.push(await createSweepTokenTransferInstruction(connection, source.ata, mint, receiverAta, owner, source.amount, asset.decimals, programId))
-      movedAssetCount += 1
+      movesAsset = true
     }
-    instructions.push(createCloseAccountInstruction(source.ata, receiver, owner, [], programId))
+    instructions.push(createCloseAccountInstruction(source.ata, owner, owner, [], programId))
+    plans.push({ instructions, rentCost, recoveredRent: source.accountLamports, movesAsset })
   }
 
-  instructions.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: 1 }))
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
-  const draftMessage = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()
-  const fee = (await connection.getFeeForMessage(draftMessage, 'confirmed')).value ?? 10_000
-  const balance = await connection.getBalance(owner)
-  const sweptSolLamports = balance - receiverRentCost - fee
-  if (sweptSolLamports <= 0) throw new Error('This wallet does not have enough SOL to create the receiving token accounts and pay the network fee')
+  const compile = (instructions: TransactionInstruction[]) => new VersionedTransaction(new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message())
+  const solPlaceholder = SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: 1 })
+  const fitsWithFinalSolTransfer = (instructions: TransactionInstruction[]) => {
+    try {
+      return compile([...instructions, solPlaceholder]).serialize().length <= 1232
+    } catch {
+      return false
+    }
+  }
 
-  instructions[instructions.length - 1] = SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: sweptSolLamports })
-  const message = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message()
-  const transaction = new VersionedTransaction(message)
-  if (transaction.serialize().length > 1232) throw new Error('This wallet has too many different assets to move in one transaction. Move one gift at a time instead.')
-  return { transaction, sweptSolLamports, movedAssetCount }
+  const planBatches: AssetMovePlan[][] = []
+  let currentPlans: AssetMovePlan[] = []
+  let currentInstructions: TransactionInstruction[] = []
+  for (const plan of plans) {
+    if (!fitsWithFinalSolTransfer(plan.instructions)) throw new Error('One asset is too complex to move in a single Solana transaction')
+    if (currentPlans.length > 0 && !fitsWithFinalSolTransfer([...currentInstructions, ...plan.instructions])) {
+      planBatches.push(currentPlans)
+      currentPlans = []
+      currentInstructions = []
+    }
+    currentPlans.push(plan)
+    currentInstructions.push(...plan.instructions)
+  }
+  if (currentPlans.length > 0) planBatches.push(currentPlans)
+  if (planBatches.length === 0) planBatches.push([])
+
+  const batches = planBatches.map((batch) => batch.flatMap((plan) => plan.instructions))
+  const draftTransactions = batches.map((instructions, index) => compile(index === batches.length - 1 ? [...instructions, solPlaceholder] : instructions))
+  const feeValues = await Promise.all(draftTransactions.map((transaction) => connection.getFeeForMessage(transaction.message, 'confirmed')))
+  const fees = feeValues.map((fee) => fee.value ?? 10_000)
+  const totalFees = fees.reduce((sum, fee) => sum + fee, 0)
+  const receiverRentCost = plans.reduce((sum, plan) => sum + plan.rentCost, 0)
+  const recoveredRent = plans.reduce((sum, plan) => sum + plan.recoveredRent, 0)
+  const balance = await connection.getBalance(owner)
+  const sweptSolLamports = balance + recoveredRent - receiverRentCost - totalFees
+  if (sweptSolLamports <= 0) throw new Error('This wallet does not have enough SOL to create the receiving token accounts and pay the network fees')
+
+  let runningBalance = balance
+  for (const [batchIndex, batch] of planBatches.entries()) {
+    runningBalance -= fees[batchIndex]
+    for (const plan of batch) {
+      runningBalance -= plan.rentCost
+      if (runningBalance < 0) throw new Error('This wallet needs a little more SOL upfront to open the receiving token accounts, even though recovered rent is included in the final sweep')
+      runningBalance += plan.recoveredRent
+    }
+  }
+
+  const transactions = batches.map((instructions, index) => {
+    if (index !== batches.length - 1) return compile(instructions)
+    const finalInstructions = [...instructions, SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: sweptSolLamports })]
+    const transaction = compile(finalInstructions)
+    if (transaction.serialize().length > 1232) throw new Error('The final wallet-emptying transaction is too large')
+    return transaction
+  })
+
+  return { transactions, sweptSolLamports, movedAssetCount: plans.filter((plan) => plan.movesAsset).length }
 }
 
 export interface SweepBuildResult {
