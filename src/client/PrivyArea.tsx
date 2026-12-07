@@ -171,7 +171,9 @@ function MoveEverythingControl({ embedded, onActivity, hasBalance }: { embedded:
       let lastSignature: Uint8Array | null = null
       for (let index = 0; index < built.transactions.length; index += 1) {
         setProgress(`Moving ${index + 1} of ${built.transactions.length}`)
-        const result = await signAndSendTransaction({ transaction: built.transactions[index].serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
+        const { blockhash } = await connection.getLatestBlockhash('confirmed')
+        const transaction = built.rebuildTransaction(index, blockhash)
+        const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
         lastSignature = result.signature
         if (index < built.transactions.length - 1) await waitForSignatureConfirmation(connection, result.signature)
       }

@@ -301,6 +301,7 @@ export async function buildOwnerTransferTransaction(
 
 export interface EmptyWalletBuildResult {
   transactions: VersionedTransaction[]
+  rebuildTransaction: (index: number, recentBlockhash: string) => VersionedTransaction
   sweptSolLamports: number
   movedAssetCount: number
 }
@@ -343,7 +344,7 @@ export async function buildEmptyWalletTransaction(
   }
 
   const { blockhash } = await connection.getLatestBlockhash('confirmed')
-  const compile = (instructions: TransactionInstruction[]) => new VersionedTransaction(new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions }).compileToV0Message())
+  const compile = (instructions: TransactionInstruction[], recentBlockhash = blockhash) => new VersionedTransaction(new TransactionMessage({ payerKey: owner, recentBlockhash, instructions }).compileToV0Message())
   const solPlaceholder = SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: 1 })
   const fitsWithFinalSolTransfer = (instructions: TransactionInstruction[]) => {
     try {
@@ -390,15 +391,19 @@ export async function buildEmptyWalletTransaction(
     }
   }
 
-  const transactions = batches.map((instructions, index) => {
-    if (index !== batches.length - 1) return compile(instructions)
-    const finalInstructions = [...instructions, SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: sweptSolLamports })]
-    const transaction = compile(finalInstructions)
-    if (transaction.serialize().length > 1232) throw new Error('The final wallet-emptying transaction is too large')
+  const rebuildTransaction = (index: number, recentBlockhash = blockhash) => {
+    const instructions = batches[index]
+    if (!instructions) throw new Error('Unknown movement transaction')
+    const finalInstructions = index === batches.length - 1
+      ? [...instructions, SystemProgram.transfer({ fromPubkey: owner, toPubkey: receiver, lamports: sweptSolLamports })]
+      : instructions
+    const transaction = compile(finalInstructions, recentBlockhash)
+    if (transaction.serialize().length > 1232) throw new Error('A wallet-emptying transaction is too large')
     return transaction
-  })
+  }
+  const transactions = batches.map((_, index) => rebuildTransaction(index))
 
-  return { transactions, sweptSolLamports, movedAssetCount: plans.filter((plan) => plan.movesAsset).length }
+  return { transactions, rebuildTransaction, sweptSolLamports, movedAssetCount: plans.filter((plan) => plan.movesAsset).length }
 }
 
 export interface SweepBuildResult {
