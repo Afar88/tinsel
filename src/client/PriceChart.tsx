@@ -1,11 +1,14 @@
 import type { PricePoint } from '../shared/market.js'
+import { localMoney } from '../shared/currency.js'
 
 interface PriceChartProps {
   points: PricePoint[]
   amount: number
+  currency?: string
+  usdRate?: number | null
 }
 
-export function PriceChart({ points, amount }: PriceChartProps) {
+export function PriceChart({ points, amount, currency = 'USD', usdRate = 1 }: PriceChartProps) {
   const width = 640
   const height = 220
   const pad = 24
@@ -49,8 +52,8 @@ export function PriceChart({ points, amount }: PriceChartProps) {
         <path d={coordinates} fill="none" stroke="url(#giftLine)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <div className="chart-labels">
-        <span>${first.toFixed(2)}</span>
-        <span>${last.toFixed(2)} now</span>
+        <span>{localMoney(first, currency, usdRate) ?? `$${first.toFixed(2)}`}</span>
+        <span>{localMoney(last, currency, usdRate) ?? `$${last.toFixed(2)}`} now</span>
       </div>
     </div>
   )

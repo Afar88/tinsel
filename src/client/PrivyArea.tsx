@@ -11,6 +11,8 @@ import { formatTokenAmount, formatUsd } from '../shared/format'
 import { baseUnitsToUi, buildEmptyWalletTransaction, explorerTxUrl, getJupiterQuote, getJupiterSwapTransaction, getTokenHolding, uiAmountToBaseUnits } from '../shared/solana'
 import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import type { StoredGift } from './privyStorage'
+import { CurrencyPicker, useLocalCurrency } from './currency'
+import { localMoney } from '../shared/currency'
 
 function usesInAppBrowser() {
   const ua = navigator.userAgent.toLowerCase()
@@ -75,6 +77,8 @@ function ReceivedGiftRow({ gift, price, change, embedded, onActivity }: { gift: 
   const [signature, setSignature] = useState('')
   useEffect(() => { fetchAssetInfo(asset.mint).then(setInfo).catch(() => {}) }, [asset.mint])
   const nowValue = price ? gift.tokenAmount * price : null
+  const { currency, usdRate } = useLocalCurrency()
+  const nowLocal = nowValue ? localMoney(nowValue, currency, usdRate) : null
 
   const signAndSend = async (transaction: { serialize: () => Uint8Array }) => {
     const result = await signAndSendTransaction({ transaction: transaction.serialize(), wallet: embedded, chain: 'solana:mainnet', options: { commitment: 'confirmed', optimisticBroadcast: true, uiOptions: { showWalletUIs: false } } })
@@ -101,7 +105,7 @@ function ReceivedGiftRow({ gift, price, change, embedded, onActivity }: { gift: 
       {info?.imageUrl && <img src={info.imageUrl} alt="" className="asset-logo" />}
       <div>
         <strong>{formatTokenAmount(gift.tokenAmount)} {asset.symbol}</strong>
-        <span>{nowValue ? formatUsd(nowValue) : 'Loading value'} · {change === undefined ? 'change loading' : `${Math.abs(change) < 0.05 ? '+' : change >= 0 ? '+' : ''}${(Math.abs(change) < 0.05 ? 0 : change).toFixed(1)}% since received`}</span>
+        <span>{nowValue ? (nowLocal ? `${nowLocal} (${formatUsd(nowValue)})` : formatUsd(nowValue)) : 'Loading value'} · {change === undefined ? 'change loading' : `${Math.abs(change) < 0.05 ? '+' : change >= 0 ? '+' : ''}${(Math.abs(change) < 0.05 ? 0 : change).toFixed(1)}% since received`}</span>
         <small>From {gift.sender ? `${gift.sender.slice(0, 4)}…${gift.sender.slice(-4)}` : 'a friend'} · {gift.note || 'No note'}</small>
         <div className="gift-action-row">
           {gift.asset !== 'USDC' && <button type="button" className="secondary-action gift-convert-action" onClick={() => { setSheet('convert'); setSignature(''); setError('') }}>Change to USDC</button>}
@@ -273,6 +277,11 @@ async function loadOnchainGifts(connection: ReturnType<typeof useConnection>['co
   }
 }
 
+function MyGiftsCurrencyPicker() {
+  const { currency, setCurrency } = useLocalCurrency()
+  return <CurrencyPicker currency={currency} onChange={setCurrency} />
+}
+
 export function MyGiftsPrivyPage() {
   const { connection } = useConnection()
   const { ready, authenticated, logout } = usePrivy()
@@ -354,6 +363,7 @@ export function MyGiftsPrivyPage() {
         <>
           <p className="plain-english">Wallet {embedded.address.slice(0, 6)}…{embedded.address.slice(-4)}</p>
           {displayedGifts.length === 0 ? <p className="plain-english">No crypto balance was found in this Tinsel wallet.</p> : displayedGifts.map((gift, index) => <ReceivedGiftWithMarket key={`${gift.asset}-${gift.sentAt}-${index}`} gift={gift} embedded={embedded} onActivity={refreshBalances} />)}
+          <MyGiftsCurrencyPicker />
           <p className="attribution">Data by CoinGecko API</p>
           <MoveEverythingControl embedded={embedded} onActivity={refreshBalances} hasBalance={displayedGifts.length > 0} />
           <div className="export-box">

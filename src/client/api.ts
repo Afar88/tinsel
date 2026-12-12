@@ -21,3 +21,11 @@ export async function fetchHistory(mint: string, sinceMs: number): Promise<Price
   const body = await response.json() as { points: PricePoint[] }
   return body.points
 }
+
+export async function fetchUsdRate(currency: string): Promise<number | null> {
+  if (currency === 'USD') return 1
+  const response = await fetch(`/api/fx?currency=${encodeURIComponent(currency)}`)
+  if (!response.ok) return null
+  const body = await response.json() as { fx?: { usdRate?: number | null } }
+  return body.fx?.usdRate ?? null
+}

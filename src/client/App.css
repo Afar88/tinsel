@@ -833,3 +833,15 @@ textarea { min-height: 108px; resize: vertical; }
 .move-everything-box { width: 100%; margin-top: 14px; padding: 14px; border-radius: 18px; background: rgba(142, 203, 255, .09); border: 1px solid rgba(142, 203, 255, .28); }
 .move-everything-box p { margin: 6px 0 10px; font-size: .84rem; }
 .move-everything-action { width: 100%; background: linear-gradient(135deg, #8ecbff, #b69cff); }
+
+.currency-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+  font-weight: 750;
+}
+.currency-picker select { max-width: 60%; }
+.local-value { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.local-value .usd-under { font-size: 0.75rem; font-weight: 650; opacity: 0.75; }
