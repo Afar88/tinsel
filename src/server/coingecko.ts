@@ -1,5 +1,12 @@
 import { assetByMint } from '../shared/assets.js'
 import type { AssetInfo, PricePoint, PriceQuote } from '../shared/market.js'
+import { usdRateFromExchangeRates, type ExchangeRatesBody } from '../shared/currency.js'
+
+export interface FxQuote {
+  currency: string
+  usdRate: number | null
+  source: 'coingecko' | 'unavailable'
+}
 
 const COINGECKO_NETWORK = 'solana'
 const DEFAULT_BASE_URL = 'https://api.coingecko.com/api/v3'
@@ -161,6 +168,19 @@ export class CoinGeckoService {
         { timestamp: start, price },
         { timestamp: Math.floor(Date.now() / 1000), price },
       ]
+    }
+  }
+
+  /** One US dollar in `currency`, from CoinGecko /exchange_rates. Cached 5 minutes; null rate on failure. */
+  async fx(currency: string): Promise<FxQuote> {
+    const code = currency.toUpperCase()
+    if (code === 'USD') return { currency: code, usdRate: 1, source: 'coingecko' }
+    try {
+      const body = await this.cached(['exchange_rates'], 5 * 60_000, () => this.request<ExchangeRatesBody>('/exchange_rates'))
+      const usdRate = usdRateFromExchangeRates(body, code)
+      return { currency: code, usdRate, source: usdRate === null ? 'unavailable' : 'coingecko' }
+    } catch {
+      return { currency: code, usdRate: null, source: 'unavailable' }
     }
   }
 }

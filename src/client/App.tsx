@@ -23,6 +23,7 @@ import { fetchAssetInfo, fetchHistory, fetchPrices } from './api'
 import { rememberReceivedGift } from './privyStorage'
 import { BottomSheet, InfoTip, ToastHost, WalletConnectSheet, WalletPanel, toast } from './walletUi'
 import { PriceChart } from './PriceChart'
+import { CurrencyPicker, LocalValue, useLocalCurrency } from './currency'
 import './App.css'
 
 const CARD_DESIGNS: { id: string; name: string; colors: [string, string]; light?: boolean }[] = [
@@ -538,6 +539,7 @@ function DemoGiftPage() {
   const [points, setPoints] = useState<PricePoint[]>([])
   const [claimMessage, setClaimMessage] = useState('')
   const [sampleClaimOpen, setSampleClaimOpen] = useState(false)
+  const { currency, usdRate, setCurrency } = useLocalCurrency()
 
   useEffect(() => {
     fetchAssetInfo(asset.mint).then(setAssetInfo).catch(() => setAssetInfo(null))
@@ -583,7 +585,7 @@ function DemoGiftPage() {
             <div className="holding-row">
               <span>Sample gift amount</span>
               <strong>about {tokenAmountText(tokenAmount)} {asset.symbol}</strong>
-              <span>About {money(currentValue)} now</span>
+              <LocalValue usd={currentValue} currency={currency} usdRate={usdRate} suffix="now" />
             </div>
             <div className="mint-row">
               <span>Official asset</span>
@@ -592,7 +594,8 @@ function DemoGiftPage() {
           </div>
 
           <div className="panel">
-            <PriceChart points={points} amount={tokenAmount} />
+            <PriceChart points={points} amount={tokenAmount} currency={currency} usdRate={usdRate} />
+            <CurrencyPicker currency={currency} onChange={setCurrency} />
             <Attribution />
           </div>
 
@@ -649,6 +652,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
   const [embeddedAddress, setEmbeddedAddress] = useState('')
   const [showExistingWallet, setShowExistingWallet] = useState(initialClaimUi.showExistingWallet)
   const handleEmbeddedAddress = useCallback((address: string) => setEmbeddedAddress(address), [])
+  const { currency, usdRate, setCurrency } = useLocalCurrency()
 
   const card = CARD_DESIGNS.find((item) => item.id === payload.card) ?? CARD_DESIGNS[0]
   const claimPlan = buildClaimPlan(asset, countryCode)
@@ -811,7 +815,7 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
             <div className="holding-row">
               <span>Current gift balance</span>
               <strong>{holdingLoaded ? `${tokenAmountText(tokenAmount)} ${asset.symbol}` : 'Checking Solana…'}</strong>
-              <span>{giftLooksEmpty ? 'Empty or already claimed' : `About ${money(currentValue)}`}</span>
+              {giftLooksEmpty ? <span>Empty or already claimed</span> : <LocalValue usd={currentValue} currency={currency} usdRate={usdRate} />}
             </div>
             <div className="mint-row">
               <span>Official asset <InfoTip text="This is the verified Solana token address Tinsel uses to avoid lookalike assets." /></span>
@@ -820,7 +824,8 @@ function GiftPage({ payload }: { payload: GiftPublicPayload }) {
           </div>
 
           <div className="panel">
-            <PriceChart points={points} amount={estimatedChartAmount} />
+            <PriceChart points={points} amount={estimatedChartAmount} currency={currency} usdRate={usdRate} />
+            <CurrencyPicker currency={currency} onChange={setCurrency} />
             <Attribution />
           </div>
 

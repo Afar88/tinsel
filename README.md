@@ -45,13 +45,15 @@ CoinGecko is core to the product, not a decorative integration:
 2. **Unwrap-time prices** — the same endpoint is used when a receiver opens a gift, so the “current value” is fresh.
 3. **Price history** — the server uses CoinGecko’s Solana onchain OHLCV endpoint to build the “how its value moved since it was sent” chart.
 4. **Asset information and logos** — the server uses CoinGecko’s token-data endpoint for token name, symbol, decimals, price, and image metadata where available.
-5. **Attribution** — every price surface includes “Data by CoinGecko API”.
+5. **Local currency** — the server reads CoinGecko’s `/exchange_rates` (cached 5 minutes) so a receiver sees their gift in their own money, such as naira, with the dollar value underneath. The starting currency comes from the phone’s time zone and language; the receiver can change it under the chart.
+6. **Attribution** — every price surface includes “Data by CoinGecko API”.
 
 The browser never calls CoinGecko directly. It calls Tinsel’s server endpoints:
 
 - `GET /api/prices?mints=...`
 - `GET /api/assets/:mint`
 - `GET /api/history/:mint?since=...`
+- `GET /api/fx?currency=NGN`
 
 The server reads `COINGECKO_API_KEY` from environment variables and sends it in the correct CoinGecko authentication header. The key is never shipped to the browser. Without a key, local development uses a best-effort Jupiter-priced fallback so tests and offline development still run; production should always configure the real CoinGecko key.
 
@@ -177,6 +179,8 @@ The test suite covers:
 - Dependency audit (2026-12-07): `npm audit` shows 0 critical and 0 high. `package.json` overrides pin patched versions: `ws` 8.23.1+, `zod` 4.6.7+, and `bigint-buffer` replaced by the patched `@trufflesuite/bigint-buffer` 1.1.10. Test runner upgraded to Vitest 5. Remaining moderate items are inside wallet SDKs.
 
 ## Hackathon scope and known v1 limits
+
+- Added 2026-12-12: gift values in the receiver’s own currency (USD, NGN, EUR, GBP, CAD, AUD, INR, PHP, MYR, ZAR) from CoinGecko exchange rates, on the unwrap page, the sample gift, the price chart, and My gifts. If the rate can’t be loaded, Tinsel shows dollars.
 
 - The Blink intentionally deep-links to secure unwrapping rather than asking the server to sign claims; putting the key server-side would break the security model.
 - Country eligibility is self-confirmed by the receiver.

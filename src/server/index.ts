@@ -9,6 +9,7 @@ import { ASSETS, getAsset } from '../shared/assets.js'
 import { decodePayload } from '../shared/gift.js'
 import { tokenAccountAmount } from '../shared/solana.js'
 import { CoinGeckoService } from './coingecko.js'
+import { isSupportedCurrency } from '../shared/currency.js'
 
 const app = express()
 const port = Number(process.env.PORT ?? 8787)
@@ -120,6 +121,15 @@ app.get('/api/prices', async (request, response) => {
     return
   }
   response.json({ prices: await coingecko.prices(mints), attribution: 'Data by CoinGecko API' })
+})
+
+app.get('/api/fx', async (request, response) => {
+  const currency = String(request.query.currency ?? '').toUpperCase()
+  if (!isSupportedCurrency(currency)) {
+    response.status(400).json({ error: 'Unsupported currency' })
+    return
+  }
+  response.json({ fx: await coingecko.fx(currency), attribution: 'Data by CoinGecko API' })
 })
 
 app.get('/api/assets/:mint', async (request, response) => {
