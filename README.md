@@ -167,6 +167,7 @@ The test suite covers:
 ![A real gift, wrapped](docs/screenshots/gift-wrapped-phone.jpg)
 ![A real gift, unwrapped: $2 of Apple stock](docs/screenshots/gift-received-phone.jpg)
 ![My gifts on a phone](docs/screenshots/my-gifts-phone.jpg)
+![The sample gift shown in naira, with the dollar value underneath](docs/screenshots/gift-sample-naira.jpg)
 
 ## Security notes
 
